@@ -10,8 +10,7 @@ export const env = {
   // Comma-separated list of allowed frontend origins.
   CLIENT_ORIGIN: process.env.CLIENT_ORIGIN || "http://localhost:5173",
   NODE_ENV: process.env.NODE_ENV || "development",
-  LLM_ENDPOINT: process.env.LLM_ENDPOINT || "",
-  LLM_TOKEN: process.env.LLM_TOKEN || "",
+  GEMINI_API_KEY: process.env.GEMINI_API_KEY || "",
   SEED_ADMIN_EMAIL: process.env.SEED_ADMIN_EMAIL || "admin@clinic.com",
   SEED_ADMIN_PASSWORD: process.env.SEED_ADMIN_PASSWORD || "Admin@123",
 };

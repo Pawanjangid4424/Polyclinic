@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🏥 Polyclinic — Appointment & Management System
+# 🏥 AI Based Doctor Consultation and Appointment System
 
 **A full-stack, AI-powered platform that digitizes the operations of a modern multi-specialty clinic.**
 

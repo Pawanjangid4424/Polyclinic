@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import { GoogleGenAI } from "@google/genai";
 import { Doctor } from "../models/Doctor";
 import { Appointment } from "../models/Appointment";
 import { Bill } from "../models/Bill";
@@ -49,31 +50,35 @@ interface LLMMessage {
 
 /** Calls the configured LLM (non-streaming) with a message array. */
 async function callLLMMessages(messages: LLMMessage[]): Promise<string> {
-  if (!env.LLM_ENDPOINT || !env.LLM_TOKEN) {
-    throw new ApiError(503, "AI service is not configured");
+  if (!env.GEMINI_API_KEY) {
+    throw new ApiError(503, "Gemini API key is not configured");
   }
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 30000);
-  try {
-    const res = await fetch(env.LLM_ENDPOINT, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${env.LLM_TOKEN}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ messages, stream: false }),
-      signal: controller.signal,
-    });
-    if (!res.ok) {
-      throw new ApiError(502, `AI service error (${res.status})`);
+  
+  const ai = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
+  let systemInstruction = "";
+  const geminiContents = [];
+  
+  for (const m of messages) {
+    if (m.role === "system") {
+      systemInstruction = (systemInstruction ? systemInstruction + "\n" : "") + m.content;
+    } else {
+      geminiContents.push({
+        role: m.role === "assistant" ? "model" : "user",
+        parts: [{ text: m.content }]
+      });
     }
-    const data = (await res.json()) as { content?: string };
-    return data.content ?? "";
+  }
+
+  try {
+    const response = await ai.models.generateContent({
+        model: 'gemini-2.5-flash',
+        contents: geminiContents,
+        config: systemInstruction ? { systemInstruction } : undefined
+    });
+    return response.text ?? "";
   } catch (err) {
-    if (err instanceof ApiError) throw err;
+    console.error("Gemini API error:", err);
     throw new ApiError(502, "Could not reach the AI service. Please try again.");
-  } finally {
-    clearTimeout(timeout);
   }
 }
 
