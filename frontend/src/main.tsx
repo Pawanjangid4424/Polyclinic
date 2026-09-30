@@ -5,10 +5,7 @@ import { Toaster } from "react-hot-toast";
 import { AuthProvider } from "./context/AuthContext";
 import { ConfirmProvider } from "./components/ui/ConfirmDialog";
 import App from "./App";
-import { initTheme } from "./lib/themes";
 import "./index.css";
-
-initTheme();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

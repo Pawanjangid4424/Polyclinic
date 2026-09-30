@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   HeartPulse,
@@ -30,7 +30,7 @@ import { DoctorSlider } from "../components/landing/DoctorSlider";
 import { Faq } from "../components/landing/Faq";
 import { SymptomChecker } from "../components/SymptomChecker";
 import { ChatBot } from "../components/ChatBot";
-import { img, ABOUT_IMAGE, WHO_WE_ARE_STRIP } from "../lib/landingImages";
+import { WHO_WE_ARE_STRIP } from "../lib/landingImages";
 
 const NAV = [
   { label: "Home", href: "#home" },
@@ -46,18 +46,42 @@ export default function Landing() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const [doctors, setDoctors] = useState<Doctor[]>([]);
+  const [doctorsLoading, setDoctorsLoading] = useState(true);
+  const [doctorsError, setDoctorsError] = useState<string | null>(null);
   const [reviews, setReviews] = useState<Review[]>([]);
   const [stats, setStats] = useState<PublicStats | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
 
+  const loadDoctors = useCallback(async (signal?: AbortSignal) => {
+    setDoctorsLoading(true);
+    setDoctorsError(null);
+    try {
+      const { data } = await api.get<Doctor[]>("/public/doctors", {
+        timeout: 15000,
+        signal,
+      });
+      if (!signal?.aborted) setDoctors(data);
+    } catch {
+      if (!signal?.aborted) {
+        setDoctorsError("We couldn't load the doctors. Please try again.");
+      }
+    } finally {
+      if (!signal?.aborted) setDoctorsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadDoctors(controller.signal);
+    return () => controller.abort();
+  }, [loadDoctors]);
+
   useEffect(() => {
     Promise.allSettled([
-      api.get<Doctor[]>("/public/doctors"),
       api.get<Review[]>("/public/reviews"),
       api.get<PublicStats>("/public/stats"),
-    ]).then(([d, r, s]) => {
-      if (d.status === "fulfilled") setDoctors(d.value.data);
+    ]).then(([r, s]) => {
       if (r.status === "fulfilled") setReviews(r.value.data);
       if (s.status === "fulfilled") setStats(s.value.data);
     });
@@ -77,7 +101,7 @@ export default function Landing() {
 
     if (user?.role === "patient") navigate("/patient/book");
     else if (user) navigate("/home");
-    else navigate("/login");
+    else navigate("/login", { state: doctorId ? { bookingDoctorId: doctorId } : undefined });
   }
 
   const portalHref = user
@@ -89,19 +113,19 @@ export default function Landing() {
     : "/login";
 
   return (
-    <div className="min-h-screen bg-white">
+    <div className="public-site min-h-screen bg-white">
       {/* ===== Navbar ===== */}
       <header
-        className={`fixed top-0 z-40 w-full transition-all duration-300 ${
+        className={`fixed top-0 z-40 w-full bg-white transition-all duration-300 ${
           scrolled
-            ? "border-b border-slate-100 bg-white/90 py-1.5 shadow-sm backdrop-blur"
-            : "bg-white/60 py-3 backdrop-blur-sm"
+            ? "border-b border-slate-100 py-1.5 shadow-sm"
+            : "py-3"
         }`}
         style={{ animation: "var(--animate-fade-in)" }}
       >
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 lg:px-8">
           <a href="#home" className="group flex items-center gap-2.5">
-            <span className="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 text-white shadow-lg shadow-brand-600/30 transition-transform duration-300 group-hover:scale-110 group-hover:rotate-3">
+            <span className="grid h-10 w-10 place-items-center rounded-xl bg-brand-600 text-white shadow-lg shadow-brand-600/25 transition-transform duration-300 group-hover:scale-110 group-hover:rotate-3">
               <HeartPulse size={22} />
             </span>
             <div className="leading-tight">
@@ -168,50 +192,70 @@ export default function Landing() {
       <HeroSlider onBook={goBook} />
 
       {/* ===== AI Symptom Checker ===== */}
-      <section id="symptom-checker" className="scroll-mt-24 bg-gradient-to-b from-brand-50/60 to-white py-16 lg:py-20">
-        <div className="mx-auto max-w-7xl px-4 lg:px-8">
-          <SectionHeading
-            eyebrow="Powered by AI"
-            title="Not sure which doctor to see?"
-            subtitle="Describe your symptoms and our AI assistant will suggest the right specialist — instantly."
-          />
-          <div className="mt-10">
-            <SymptomChecker onBook={(id) => goBook(id)} />
+      <section id="symptom-checker" className="relative isolate scroll-mt-[52px] overflow-hidden bg-white py-16 sm:py-20 lg:py-20">
+        <div className="relative mx-auto grid max-w-7xl items-center gap-10 px-4 sm:px-6 lg:grid-cols-[0.78fr_1.22fr] lg:gap-10 lg:px-8">
+          <div className="max-w-xl">
+            <p className="text-xs font-bold uppercase tracking-[0.24em] text-brand-600 sm:text-sm">AI-powered care</p>
+            <h2 className="mt-4 text-4xl font-bold leading-[1.08] tracking-tight text-slate-950 sm:text-5xl lg:text-[2.75rem] xl:text-5xl">
+              Find the <span className="text-brand-600">right care</span>, without the guesswork.
+            </h2>
+            <p className="mt-5 max-w-lg text-base leading-7 text-slate-600 sm:text-lg sm:leading-8 lg:text-base lg:leading-7">
+              Tell us what you’re feeling and our AI assistant will guide you towards the most relevant specialist.
+            </p>
+            <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:mt-6 lg:grid-cols-1 lg:gap-3">
+              {[
+                { icon: Sparkles, label: "Quick guidance" },
+                { icon: Users, label: "Relevant specialists" },
+                { icon: Clock, label: "Available 24/7" },
+              ].map(({ icon: Icon, label }) => (
+                <div key={label} className="flex items-center gap-3 rounded-2xl border border-white/70 bg-white/60 p-3 shadow-sm backdrop-blur-sm sm:p-4 lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none">
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-100 text-brand-700 sm:h-12 sm:w-12 lg:h-10 lg:w-10"><Icon size={20} /></span>
+                  <span className="text-sm font-semibold text-slate-800 sm:text-base">{label}</span>
+                </div>
+              ))}
+            </div>
+            <p className="mt-8 border-t border-slate-200/80 pt-5 text-xs leading-5 text-slate-500 sm:text-sm lg:mt-6 lg:pt-4">
+              General guidance only — not a medical diagnosis.
+            </p>
+          </div>
+          <div className="min-w-0 lg:contents">
+            <SymptomChecker premium onBook={(id) => goBook(id)} />
           </div>
         </div>
       </section>
 
-      {/* ===== Specialities ===== */}
-      <section id="specialities" className="scroll-mt-24 py-16 lg:py-20">
-        <div className="mx-auto max-w-7xl px-4 lg:px-8">
-          <SectionHeading
-            eyebrow="What we treat"
-            title="Our Specialities"
-            subtitle="Comprehensive care across a wide range of medical specialities, delivered by experienced doctors."
+      {/* ===== Find a Doctor ===== */}
+      <section id="doctors" className="scroll-mt-[52px] overflow-hidden border-y border-slate-100 bg-white py-10 lg:py-9">
+        <div className="mx-auto max-w-[1700px] px-4 lg:px-20">
+          <div className="mx-auto max-w-3xl text-center">
+            <p className="text-xs font-bold uppercase tracking-[0.22em] text-brand-600 sm:text-sm">Meet our team</p>
+            <h2 className="mt-1.5 text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl lg:text-[2.5rem]">Find a Doctor</h2>
+            <p className="mt-2 text-sm leading-6 text-slate-600 sm:text-base">Explore our panel of qualified specialists — slide through to discover more.</p>
+          </div>
+          <DoctorSlider
+            doctors={doctors}
+            loading={doctorsLoading}
+            error={doctorsError}
+            onRetry={() => void loadDoctors()}
+            onBook={goBook}
           />
+        </div>
+      </section>
+
+      {/* ===== Specialities ===== */}
+      <section id="specialities" className="scroll-mt-[52px] overflow-hidden py-16 lg:pb-20 lg:pt-24">
+        <div className="mx-auto max-w-[1600px] px-4 lg:px-20">
           <SpecialitySlider />
         </div>
       </section>
 
-      {/* ===== Find a Doctor ===== */}
-      <section id="doctors" className="scroll-mt-24 bg-slate-50 py-16 lg:py-20">
-        <div className="mx-auto max-w-5xl px-4 lg:px-8">
-          <SectionHeading
-            eyebrow="Meet our team"
-            title="Find a Doctor"
-            subtitle="Explore our panel of qualified specialists — slide through to discover more."
-          />
-          <DoctorSlider doctors={doctors} onBook={goBook} />
-        </div>
-      </section>
-
       {/* ===== About Us ===== */}
-      <section id="about" className="scroll-mt-24 py-16 lg:py-20">
+      <section id="about" className="scroll-mt-[52px] py-16 lg:py-20">
         <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 lg:grid-cols-2 lg:px-8">
           {/* Image collage */}
           <div className="relative" style={{ animation: "var(--animate-slide-up)" }}>
             <img
-              src={img(ABOUT_IMAGE, 800)}
+              src="/images/about-family-consultation.png"
               alt="Our medical team"
               className="h-[360px] w-full rounded-3xl object-cover shadow-xl"
             />
@@ -268,7 +312,7 @@ export default function Landing() {
       </section>
 
       {/* ===== Who We Are / stats band with auto-sliding image ===== */}
-      <section className="bg-gradient-to-br from-brand-600 to-emerald-800 py-16 text-white lg:py-20">
+      <section className="bg-slate-900 py-16 text-white lg:py-20">
         <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 lg:grid-cols-2 lg:px-8">
           <div>
             <p className="text-sm font-semibold uppercase tracking-wider text-brand-200">Why choose us</p>
@@ -289,7 +333,7 @@ export default function Landing() {
       </section>
 
       {/* ===== Patient Corner (testimonials) ===== */}
-      <section id="patient-corner" className="scroll-mt-24 py-16 lg:py-20">
+      <section id="patient-corner" className="scroll-mt-[52px] py-16 lg:pb-20 lg:pt-12">
         <div className="mx-auto max-w-7xl px-4 lg:px-8">
           <SectionHeading
             eyebrow="Patient Corner"
@@ -308,7 +352,7 @@ export default function Landing() {
                 <p className="mt-2 flex-1 text-sm leading-relaxed text-slate-600">“{r.comment}”</p>
                 <div className="mt-4 flex items-center justify-between">
                   <div className="flex items-center gap-3">
-                    <span className="grid h-10 w-10 place-items-center rounded-full bg-gradient-to-br from-brand-400 to-brand-600 font-bold text-white">
+                    <span className="grid h-10 w-10 place-items-center rounded-full bg-brand-600 font-bold text-white">
                       {r.name.charAt(0)}
                     </span>
                     <div>
@@ -332,7 +376,7 @@ export default function Landing() {
       </section>
 
       {/* ===== FAQ ===== */}
-      <section id="faq" className="scroll-mt-24 bg-slate-50 py-16 lg:py-20">
+      <section id="faq" className="scroll-mt-[52px] border-t border-slate-100 bg-white py-16 lg:pb-20 lg:pt-12">
         <div className="mx-auto max-w-7xl px-4 lg:px-8">
           <SectionHeading
             eyebrow="Need help?"
@@ -348,7 +392,7 @@ export default function Landing() {
       </section>
 
       {/* ===== Contact & Location footer ===== */}
-      <footer id="contact" className="scroll-mt-24 bg-slate-900 text-slate-300">
+      <footer id="contact" className="scroll-mt-[52px] bg-slate-900 text-slate-300">
         <div className="mx-auto max-w-7xl px-4 py-14 lg:px-8">
           <div className="grid gap-10 lg:grid-cols-2">
             <div>
@@ -365,11 +409,11 @@ export default function Landing() {
               <div className="mt-6 space-y-3 text-sm">
                 <p className="flex items-center gap-3">
                   <span className="grid h-9 w-9 place-items-center rounded-lg bg-white/10 text-brand-400"><MapPin size={17} /></span>
-                  123 Health Avenue, MG Road, Bengaluru, Karnataka 560001
+                  42, Prithviraj Road, C-Scheme, Jaipur, Rajasthan 302001
                 </p>
                 <p className="flex items-center gap-3">
                   <span className="grid h-9 w-9 place-items-center rounded-lg bg-white/10 text-brand-400"><Phone size={17} /></span>
-                  +91 98765 43210
+                  +91 98291 47635
                 </p>
                 <p className="flex items-center gap-3">
                   <span className="grid h-9 w-9 place-items-center rounded-lg bg-white/10 text-brand-400"><Mail size={17} /></span>
@@ -388,7 +432,7 @@ export default function Landing() {
             <div className="overflow-hidden rounded-2xl border border-white/10">
               <iframe
                 title="Clinic location"
-                src="https://www.google.com/maps?q=MG%20Road%20Bengaluru&output=embed"
+                src="https://www.google.com/maps?q=C-Scheme%20Jaipur%20Rajasthan&output=embed"
                 className="h-72 w-full lg:h-full"
                 loading="lazy"
                 referrerPolicy="no-referrer-when-downgrade"
@@ -402,7 +446,19 @@ export default function Landing() {
               <a href="#specialities" className="hover:text-brand-400">Specialities</a>
               <a href="#doctors" className="hover:text-brand-400">Doctors</a>
               <a href="#patient-corner" className="hover:text-brand-400">Reviews</a>
-              <a href="#faq" className="hover:text-brand-400">FAQ</a>
+              <a
+                href="#faq"
+                className="hover:text-brand-400"
+                onClick={(event) => {
+                  event.preventDefault();
+                  const faqSection = document.getElementById("faq");
+                  if (!faqSection) return;
+                  window.history.replaceState(null, "", "#faq");
+                  window.scrollTo({ top: faqSection.offsetTop - 52, behavior: "smooth" });
+                }}
+              >
+                FAQ
+              </a>
             </div>
           </div>
         </div>
@@ -460,11 +516,11 @@ function AutoImageWindow() {
   }, []);
   return (
     <div className="relative h-72 overflow-hidden rounded-3xl shadow-2xl ring-1 ring-white/20 lg:h-80">
-      {WHO_WE_ARE_STRIP.map((id, idx) => (
+      {WHO_WE_ARE_STRIP.map((src, idx) => (
         <img
-          key={id}
-          src={img(id, 800)}
-          alt=""
+          key={src}
+          src={src}
+          alt="Polyclinic care experience"
           className="absolute inset-0 h-full w-full object-cover transition-opacity duration-1000"
           style={{ opacity: idx === i ? 1 : 0 }}
         />

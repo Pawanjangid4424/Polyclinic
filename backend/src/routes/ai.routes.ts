@@ -71,13 +71,25 @@ async function callLLMMessages(messages: LLMMessage[]): Promise<string> {
 
   try {
     const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
+        model: env.GEMINI_MODEL,
         contents: geminiContents,
-        config: systemInstruction ? { systemInstruction } : undefined
+        config: { systemInstruction: systemInstruction || undefined, httpOptions: { timeout: 30000 } }
     });
     return response.text ?? "";
   } catch (err) {
-    console.error("Gemini API error:", err);
+    // Log only the status/model, never provider payloads or credentials.
+    const status = typeof err === "object" && err !== null && "status" in err
+      ? Number(err.status) : undefined;
+    console.error("Gemini request failed", { status, model: env.GEMINI_MODEL });
+    if (status === 429) {
+      throw new ApiError(503, "The AI service quota or rate limit has been reached. Please try later; the clinic administrator may need to check Gemini quota and billing.");
+    }
+    if (status === 400 || status === 401 || status === 403) {
+      throw new ApiError(503, "The AI service rejected the request. Please ask the clinic administrator to check the Gemini API key and access settings.");
+    }
+    if (status === 404) {
+      throw new ApiError(503, "The configured AI model is unavailable. Please ask the clinic administrator to update GEMINI_MODEL.");
+    }
     throw new ApiError(502, "Could not reach the AI service. Please try again.");
   }
 }
@@ -137,7 +149,7 @@ router.post(
     // Find matching doctors; fall back to General Medicine, then any.
     let doctors = await Doctor.find({ specialty })
       .populate("user", "name")
-      .select("specialty experience consultationFee qualification user")
+      .select("specialty experience consultationFee qualification photo user")
       .lean();
 
     if (doctors.length === 0 && specialty !== "General Medicine") {

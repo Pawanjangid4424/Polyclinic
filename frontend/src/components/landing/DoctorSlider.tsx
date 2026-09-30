@@ -10,152 +10,95 @@ import {
   CalendarPlus,
 } from "lucide-react";
 import type { Doctor } from "../../api/types";
-import { doctorPhotoById } from "../../lib/landingImages";
+import { doctorPhotoByName } from "../../lib/landingImages";
 
-function chunk<T>(arr: T[], size: number): T[][] {
-  const out: T[][] = [];
-  for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
-  return out;
+function chunk<T>(items: T[], size: number): T[][] {
+  const pages: T[][] = [];
+  for (let index = 0; index < items.length; index += size) pages.push(items.slice(index, index + size));
+  return pages;
 }
 
-export function DoctorSlider({
-  doctors,
-  onBook,
-}: {
+export function DoctorSlider({ doctors, loading = false, error = null, onRetry, onBook }: {
   doctors: Doctor[];
+  loading?: boolean;
+  error?: string | null;
+  onRetry?: () => void;
   onBook: (doctorId?: string) => void;
 }) {
-  const pages = chunk(doctors, 2); // two doctors at a time
+  const pages = chunk(doctors, 2);
   const [page, setPage] = useState(0);
 
-  if (doctors.length === 0) {
-    return <p className="mt-10 text-center text-sm text-slate-500">Loading doctors…</p>;
-  }
+  if (loading) return <p role="status" className="mt-10 text-center text-sm text-slate-500">Loading doctors…</p>;
+  if (error) return <div className="mt-10 text-center"><p role="alert" className="text-sm text-slate-500">{error}</p>{onRetry && <button onClick={onRetry} className="btn-primary mt-4">Retry</button>}</div>;
+  if (doctors.length === 0) return <p role="status" className="mt-10 text-center text-sm text-slate-500">No doctors are listed yet. Please check back soon.</p>;
 
-  const go = (n: number) => setPage((n + pages.length) % pages.length);
+  const go = (next: number) => setPage((next + pages.length) % pages.length);
 
   return (
-    <div className="relative mt-10">
-      {/* Side arrows (desktop) */}
-      <button
-        onClick={() => go(page - 1)}
-        className="absolute -left-4 top-1/2 z-10 hidden -translate-y-1/2 grid h-11 w-11 place-items-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-md transition hover:border-brand-300 hover:text-brand-600 lg:flex"
-        aria-label="Previous doctors"
-      >
-        <ChevronLeft size={20} />
-      </button>
-      <button
-        onClick={() => go(page + 1)}
-        className="absolute -right-4 top-1/2 z-10 hidden -translate-y-1/2 grid h-11 w-11 place-items-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-md transition hover:border-brand-300 hover:text-brand-600 lg:flex"
-        aria-label="More doctors"
-      >
-        <ChevronRight size={20} />
-      </button>
+    <div className="relative mt-7 lg:mt-6">
+      <NavButton direction="previous" onClick={() => go(page - 1)} />
+      <NavButton direction="next" onClick={() => go(page + 1)} />
 
-      <div className="overflow-hidden">
-        <div
-          className="flex transition-transform duration-500 ease-out"
-          style={{ transform: `translateX(-${page * 100}%)` }}
-        >
-          {pages.map((pair, pi) => (
-            <div key={pi} className="grid w-full shrink-0 gap-5 sm:grid-cols-2">
-              {pair.map((d) => (
-                <DoctorCard key={d._id} doctor={d} onBook={onBook} />
-              ))}
+      <div className="overflow-hidden rounded-2xl">
+        <div className="flex transition-transform duration-700 ease-[cubic-bezier(.22,1,.36,1)]" style={{ transform: `translateX(-${page * 100}%)` }}>
+          {pages.map((pair, index) => (
+            <div key={index} className="grid w-full shrink-0 gap-6 lg:grid-cols-2">
+              {pair.map((doctor) => <DoctorCard key={doctor._id} doctor={doctor} onBook={onBook} />)}
             </div>
           ))}
         </div>
       </div>
 
-      {/* Controls */}
-      <div className="mt-7 flex items-center justify-center gap-4">
-        <button
-          onClick={() => go(page - 1)}
-          className="grid h-10 w-10 place-items-center rounded-full border border-slate-200 bg-white text-slate-600 transition hover:border-brand-300 hover:text-brand-600 lg:hidden"
-          aria-label="Previous"
-        >
-          <ChevronLeft size={18} />
-        </button>
-        <div className="flex gap-2">
-          {pages.map((_, i) => (
-            <button
-              key={i}
-              onClick={() => go(i)}
-              className={`h-2 rounded-full transition-all ${
-                i === page ? "w-7 bg-brand-600" : "w-2 bg-slate-300 hover:bg-slate-400"
-              }`}
-              aria-label={`Page ${i + 1}`}
-            />
-          ))}
-        </div>
-        <button
-          onClick={() => go(page + 1)}
-          className="grid h-10 w-10 place-items-center rounded-full border border-slate-200 bg-white text-slate-600 transition hover:border-brand-300 hover:text-brand-600 lg:hidden"
-          aria-label="Next"
-        >
-          <ChevronRight size={18} />
-        </button>
+      <div className="mt-4 flex items-center justify-center gap-2.5">
+        <button onClick={() => go(page - 1)} className="mr-2 grid h-10 w-10 place-items-center rounded-full border border-slate-200 bg-white text-slate-600 lg:hidden" aria-label="Previous doctors"><ChevronLeft size={18} /></button>
+        {pages.map((_, index) => (
+          <button key={index} onClick={() => go(index)} className={`h-2.5 rounded-full transition-all duration-300 ${index === page ? "w-8 bg-brand-600" : "w-2.5 bg-slate-300 hover:bg-slate-400"}`} aria-label={`Doctor page ${index + 1}`} aria-current={index === page ? "true" : undefined} />
+        ))}
+        <button onClick={() => go(page + 1)} className="ml-2 grid h-10 w-10 place-items-center rounded-full border border-slate-200 bg-white text-slate-600 lg:hidden" aria-label="Next doctors"><ChevronRight size={18} /></button>
       </div>
     </div>
   );
 }
 
-function DoctorCard({
-  doctor,
-  onBook,
-}: {
-  doctor: Doctor;
-  onBook: (doctorId?: string) => void;
-}) {
+function NavButton({ direction, onClick }: { direction: "previous" | "next"; onClick: () => void }) {
+  const previous = direction === "previous";
   return (
-    <div className="card card-hover flex flex-col overflow-hidden p-0">
-      {/* Photo */}
-      <div className="relative h-56 w-full overflow-hidden">
-        <img
-          src={doctorPhotoById(doctor._id)}
-          alt={doctor.user.name}
-          className="h-full w-full object-cover transition-transform duration-500 hover:scale-105"
-        />
-        <span className="absolute left-3 top-3 badge bg-white/90 text-brand-700 shadow">
-          <Stethoscope size={12} /> {doctor.specialty}
-        </span>
-        <span className="absolute right-3 top-3 badge bg-violet-600/90 text-white shadow">
-          <Award size={12} /> {doctor.experience}+ yrs
-        </span>
+    <button onClick={onClick} className={`absolute top-1/2 z-20 hidden h-14 w-14 -translate-y-1/2 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-lg transition hover:scale-105 hover:border-brand-300 hover:text-brand-600 lg:flex ${previous ? "-left-7" : "-right-7"}`} aria-label={`${previous ? "Previous" : "Next"} doctors`}>
+      {previous ? <ChevronLeft size={25} /> : <ChevronRight size={25} />}
+    </button>
+  );
+}
+
+function DoctorCard({ doctor, onBook }: { doctor: Doctor; onBook: (doctorId?: string) => void }) {
+  return (
+    <article className="grid min-h-[310px] grid-cols-[0.82fr_1.18fr] overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-[0_20px_60px_-34px_rgba(15,23,42,0.38)] sm:min-h-[400px] sm:grid-cols-[0.9fr_1.2fr] lg:min-h-[350px]">
+      <div className="min-h-0 overflow-hidden bg-slate-100">
+        <img src={doctorPhotoByName(doctor.user.name, doctor._id, doctor.photo)} alt={doctor.user.name} className="h-full w-full object-cover object-top transition duration-700 hover:scale-[1.03]" />
       </div>
 
-      {/* Info — vertical */}
-      <div className="flex flex-1 flex-col p-5">
-        <h3 className="text-lg font-bold text-slate-800">{doctor.user.name}</h3>
-        {doctor.qualification && (
-          <p className="mt-0.5 flex items-center gap-1.5 text-sm text-slate-500">
-            <GraduationCap size={14} className="text-brand-500" /> {doctor.qualification}
-          </p>
-        )}
+      <div className="flex min-w-0 flex-col p-3 sm:p-6 lg:p-4">
+        <span className="inline-flex w-fit items-center gap-1 rounded-full bg-brand-50 px-2 py-1 text-[10px] font-semibold text-brand-700 sm:gap-2 sm:px-3 sm:py-1.5 sm:text-sm">
+          <Stethoscope size={14} /> {doctor.specialty}
+        </span>
+        <h3 className="mt-2 text-lg font-bold leading-tight tracking-tight text-slate-950 sm:mt-4 sm:text-2xl lg:mt-2.5 lg:text-2xl">{doctor.user.name}</h3>
+        {doctor.qualification && <p className="mt-1 flex items-start gap-1 text-[11px] leading-4 text-slate-500 sm:mt-1.5 sm:gap-2 sm:text-sm"><GraduationCap size={15} className="mt-0.5 shrink-0 text-brand-500" />{doctor.qualification}</p>}
 
-        <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
-          <div className="flex items-center gap-1.5 text-slate-600">
-            <IndianRupee size={14} className="text-brand-500" /> ₹{doctor.consultationFee} fee
-          </div>
-          <div className="flex items-center gap-1.5 text-slate-600">
-            <Award size={14} className="text-violet-500" /> {doctor.experience} yrs exp.
-          </div>
+        <div className="mt-3 grid grid-cols-1 gap-2 sm:mt-5 sm:grid-cols-2 sm:gap-4 lg:mt-3 lg:gap-2">
+          <Info icon={IndianRupee} label={`₹${doctor.consultationFee}`} sublabel="Consultation Fee" />
+          <Info icon={Award} label={`${doctor.experience} yrs`} sublabel="Experience" />
         </div>
 
-        {doctor.languages && doctor.languages.length > 0 && (
-          <p className="mt-2 flex items-center gap-1.5 text-xs text-slate-500">
-            <Languages size={13} /> {doctor.languages.join(", ")}
-          </p>
-        )}
+        {doctor.languages && doctor.languages.length > 0 && <div className="mt-2 flex items-start gap-2 sm:mt-4 sm:gap-3 lg:mt-3"><span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-50 text-brand-600 sm:h-10 sm:w-10 lg:h-9 lg:w-9"><Languages size={16} /></span><div><p className="text-xs font-semibold leading-4 text-slate-800 sm:text-base lg:text-sm">{doctor.languages.join(", ")}</p><p className="text-[10px] text-slate-400 sm:text-xs">Languages</p></div></div>}
 
-        {doctor.bio && (
-          <p className="mt-3 line-clamp-3 flex-1 text-sm text-slate-500">{doctor.bio}</p>
-        )}
-
-        <button onClick={() => onBook(doctor._id)} className="btn-primary mt-4 w-full">
-          <CalendarPlus size={16} /> Book Appointment
+        {doctor.bio && <p className="mt-2 line-clamp-2 border-t border-slate-200 pt-2 text-[11px] leading-4 text-slate-600 sm:mt-5 sm:pt-4 sm:text-sm sm:leading-6 lg:mt-3 lg:pt-3 lg:leading-5">{doctor.bio}</p>}
+        <button onClick={() => onBook(doctor._id)} className="mt-auto inline-flex min-h-9 w-full items-center justify-center gap-1 rounded-lg bg-brand-600 px-2 py-2 text-xs font-bold text-white shadow-lg shadow-brand-500/20 transition hover:-translate-y-0.5 hover:bg-brand-700 hover:shadow-xl sm:min-h-12 sm:gap-2 sm:rounded-xl sm:px-5 sm:py-3 sm:text-sm lg:min-h-10 lg:py-2">
+          <CalendarPlus size={15} /> <span className="sm:hidden">Book</span><span className="hidden sm:inline">Book Appointment</span> <ChevronRight size={15} />
         </button>
       </div>
-    </div>
+    </article>
   );
+}
+
+function Info({ icon: Icon, label, sublabel }: { icon: typeof Award; label: string; sublabel: string }) {
+  return <div className="flex items-center gap-2 sm:gap-3"><span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-50 text-brand-600 sm:h-10 sm:w-10"><Icon size={15} /></span><div><p className="text-xs font-bold text-slate-900 sm:text-base">{label}</p><p className="text-[10px] text-slate-400 sm:text-xs">{sublabel}</p></div></div>;
 }

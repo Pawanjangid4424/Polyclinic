@@ -13,9 +13,11 @@ import MyAppointments from "./pages/patient/MyAppointments";
 import MyBills from "./pages/patient/MyBills";
 import PatientReviews from "./pages/patient/PatientReviews";
 import PatientSymptomChecker from "./pages/patient/PatientSymptomChecker";
+import PatientPrescriptions from "./pages/patient/PatientPrescriptions";
 import Notices from "./pages/Notices";
 import DoctorAppointments from "./pages/doctor/DoctorAppointments";
 import DoctorSlots from "./pages/doctor/DoctorSlots";
+import DoctorPrescriptions from "./pages/doctor/DoctorPrescriptions";
 import AdminDashboard from "./pages/admin/AdminDashboard";
 import AdminDoctors from "./pages/admin/AdminDoctors";
 import AdminPatients from "./pages/admin/AdminPatients";
@@ -88,6 +90,14 @@ export default function App() {
           }
         />
         <Route
+          path="/patient/prescriptions"
+          element={
+            <ProtectedRoute roles={["patient"]}>
+              <PatientPrescriptions />
+            </ProtectedRoute>
+          }
+        />
+        <Route
           path="/patient/reviews"
           element={
             <ProtectedRoute roles={["patient"]}>
@@ -110,6 +120,14 @@ export default function App() {
           element={
             <ProtectedRoute roles={["doctor"]}>
               <DoctorAppointments />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/doctor/prescriptions"
+          element={
+            <ProtectedRoute roles={["doctor"]}>
+              <DoctorPrescriptions />
             </ProtectedRoute>
           }
         />

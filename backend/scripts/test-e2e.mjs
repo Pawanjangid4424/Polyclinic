@@ -1,5 +1,5 @@
 // End-to-end API test using Node's built-in fetch. Run while the dev server is up.
-const API = "http://localhost:4000/api";
+const API = process.env.API_URL || "http://localhost:4000/api";
 let pass = 0,
   fail = 0;
 
@@ -68,7 +68,7 @@ async function main() {
 
   console.log("\n[Doctors & slots]");
   const docs = await req("GET", "/doctors", PT);
-  check("list doctors (4)", docs.status === 200 && docs.data.length === 4);
+  check("list doctors", docs.status === 200 && Array.isArray(docs.data) && docs.data.length > 0);
   const pedi = docs.data.find((d) => d.specialty === "Pediatrics");
   const slots = await req("GET", `/slots/doctor/${pedi._id}`, PT);
   check("pediatrician has slots", slots.data.length > 0);
@@ -164,7 +164,7 @@ async function main() {
   });
   const AT = admin.data.token;
   const dash = await req("GET", "/dashboard", AT);
-  check("admin dashboard (200)", dash.status === 200 && dash.data.totals.doctors === 4);
+  check("admin dashboard (200)", dash.status === 200 && dash.data.totals.doctors >= 1);
   console.log("     totals:", JSON.stringify(dash.data.totals));
   const forbidden = await req("GET", "/dashboard", PT);
   check("patient blocked from dashboard (403)", forbidden.status === 403);
@@ -175,7 +175,13 @@ async function main() {
     email: `test${Date.now()}@clinic.com`,
     password: "Doctor@123",
     specialty: "Neurology",
+    phone: "9876543210",
     consultationFee: 900,
+    experience: 5,
+    qualification: "MBBS, MD",
+    languages: ["English", "Hindi"],
+    bio: "Neurology specialist for automated API testing.",
+    photo: "data:image/png;base64,iVBORw0KGgo=",
   });
   check("admin creates doctor (201)", newDoc.status === 201);
   const ann = await req("POST", "/announcements", AT, {

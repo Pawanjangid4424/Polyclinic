@@ -9,6 +9,12 @@ export interface IDoctor extends Document {
   qualification?: string; // e.g. "MBBS, MD (Cardiology)"
   languages?: string[]; // languages spoken
   bio?: string;
+  photo?: string;
+  medicalRegistrationNumber?: string;
+  medicalCouncil?: string;
+  registrationYear?: number;
+  verificationDocument?: string;
+  verificationDocumentName?: string;
 }
 
 const doctorSchema = new Schema<IDoctor>({
@@ -24,6 +30,12 @@ const doctorSchema = new Schema<IDoctor>({
   qualification: { type: String, trim: true },
   languages: { type: [String], default: [] },
   bio: { type: String, trim: true },
+  photo: { type: String },
+  medicalRegistrationNumber: { type: String, trim: true },
+  medicalCouncil: { type: String, trim: true },
+  registrationYear: { type: Number, min: 1900, max: 2100 },
+  verificationDocument: { type: String },
+  verificationDocumentName: { type: String, trim: true },
 });
 
 export const Doctor = model<IDoctor>("Doctor", doctorSchema);

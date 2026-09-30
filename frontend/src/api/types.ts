@@ -43,6 +43,12 @@ export interface Doctor {
   qualification?: string;
   languages?: string[];
   bio?: string;
+  photo?: string;
+  medicalRegistrationNumber?: string;
+  medicalCouncil?: string;
+  registrationYear?: number;
+  verificationDocument?: string;
+  verificationDocumentName?: string;
 }
 
 export interface Slot {
@@ -102,6 +108,7 @@ export interface RecommendedDoctor {
   experience: number;
   consultationFee: number;
   qualification?: string;
+  photo?: string;
   user: { _id?: string; name: string };
 }
 

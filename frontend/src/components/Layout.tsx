@@ -13,6 +13,7 @@ import {
   LayoutDashboard,
   Users,
   ClipboardList,
+  FileText,
   LogOut,
   Menu,
   HeartPulse,
@@ -24,6 +25,7 @@ import { ThemeSwitcher } from "./ThemeSwitcher";
 import { ChatBot } from "./ChatBot";
 import { useNavBadges } from "../hooks/useNavBadges";
 import type { Role } from "../api/types";
+import { applyTheme, getTheme } from "../lib/themes";
 
 interface Tab {
   to: string;
@@ -38,12 +40,14 @@ const TABS: Record<Role, Tab[]> = {
     { to: "/patient/book", label: "Book Appointment", icon: CalendarPlus },
     { to: "/patient/symptom-checker", label: "Symptom Checker", icon: Sparkles },
     { to: "/patient/appointments", label: "My Appointments", icon: CalendarDays },
+    { to: "/patient/prescriptions", label: "Prescriptions", icon: FileText },
     { to: "/patient/bills", label: "Bills", icon: Receipt },
     { to: "/patient/reviews", label: "Patient Corner", icon: Star },
     { to: "/patient/notices", label: "Notices", icon: Megaphone },
   ],
   doctor: [
     { to: "/doctor/appointments", label: "Appointments", icon: Stethoscope },
+    { to: "/doctor/prescriptions", label: "Prescriptions", icon: FileText },
     { to: "/doctor/slots", label: "My Slots", icon: Clock },
     { to: "/doctor/notices", label: "Notices", icon: Megaphone },
   ],
@@ -74,6 +78,12 @@ export function Layout() {
     markSeen(location.pathname);
   }, [location.pathname, markSeen]);
 
+  const portalThemeEnabled = user?.role === "patient" || user?.role === "doctor";
+
+  useEffect(() => {
+    if (portalThemeEnabled) applyTheme(getTheme());
+  }, [portalThemeEnabled, user?.role]);
+
   if (!user) return null;
   const tabs = TABS[user.role];
 
@@ -102,7 +112,7 @@ export function Layout() {
         </div>
       </Link>
 
-      <nav className="flex-1 space-y-1 px-3">
+      <nav className="flex-1 space-y-1 overflow-y-auto px-3 pb-3">
         {tabs.map((t) => (
           <NavLink
             key={t.to}
@@ -160,7 +170,7 @@ export function Layout() {
   );
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className={`${portalThemeEnabled ? "portal-theme" : ""} min-h-screen min-w-0 bg-slate-50`}>
       {/* Desktop sidebar */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-slate-200 bg-white lg:flex">
         {SidebarInner}
@@ -175,7 +185,7 @@ export function Layout() {
             onClick={() => setMobileOpen(false)}
           />
           <aside
-            className="absolute inset-y-0 left-0 flex w-64 flex-col bg-white shadow-2xl"
+            className="absolute inset-y-0 left-0 flex w-[min(18rem,86vw)] flex-col bg-white shadow-2xl"
             style={{ animation: "var(--animate-slide-up)" }}
           >
             {SidebarInner}
@@ -184,9 +194,9 @@ export function Layout() {
       )}
 
       {/* Main column */}
-      <div className="lg:pl-64">
+      <div className="min-w-0 lg:pl-64">
         {/* Top bar (mobile shows menu button) */}
-        <header className="sticky top-0 z-20 flex items-center justify-between border-b border-slate-200 bg-white/80 px-4 py-3 backdrop-blur lg:px-8">
+        <header className="sticky top-0 z-20 flex items-center justify-between gap-2 border-b border-slate-200 bg-white/80 px-3 py-3 backdrop-blur sm:px-4 lg:px-8">
           <button
             onClick={() => setMobileOpen(true)}
             className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 lg:hidden"
@@ -199,22 +209,22 @@ export function Layout() {
               Welcome back, <span className="font-semibold text-slate-700">{user.name}</span>
             </p>
           </div>
-          <div className="flex items-center gap-2 lg:hidden">
+          <div className="flex min-w-0 items-center gap-2 lg:hidden">
             <span className="grid h-8 w-8 place-items-center rounded-lg bg-brand-600 text-white">
               <HeartPulse size={18} />
             </span>
-            <span className="font-bold text-slate-800">Polyclinic</span>
+            <span className="truncate font-bold text-slate-800 max-[380px]:hidden">Polyclinic</span>
           </div>
           <div className="flex items-center gap-1.5">
-            <ThemeSwitcher />
+            {portalThemeEnabled && <ThemeSwitcher />}
             <NotificationBell />
-            <span className="badge bg-brand-50 text-brand-700 ring-1 ring-brand-100 capitalize">
+            <span className="badge hidden bg-brand-50 text-brand-700 ring-1 ring-brand-100 capitalize sm:inline-flex">
               {user.role}
             </span>
           </div>
         </header>
 
-        <main className="mx-auto max-w-6xl px-4 py-6 lg:px-8" key={user.role}>
+        <main className="mx-auto w-full min-w-0 max-w-6xl px-3 py-4 sm:px-4 sm:py-6 lg:px-8" key={user.role}>
           <div style={{ animation: "var(--animate-fade-in)" }}>
             <Outlet />
           </div>

@@ -45,12 +45,12 @@ export default function AdminAppointments() {
         <p className="text-sm text-slate-500">Every appointment across the clinic.</p>
       </div>
 
-      <div className="flex flex-wrap gap-2">
+      <div className="flex gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible">
         {FILTERS.map((f) => (
           <button
             key={f}
             onClick={() => setFilter(f)}
-            className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+            className={`flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
               filter === f
                 ? "bg-brand-600 text-white shadow-sm"
                 : "bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50"
@@ -67,8 +67,17 @@ export default function AdminAppointments() {
       {visible.length === 0 ? (
         <EmptyState icon={ClipboardList} title="No appointments" message="Nothing matches this filter." />
       ) : (
-        <div className="card overflow-x-auto p-0">
-          <table className="w-full text-sm">
+        <>
+          <div className="space-y-3 md:hidden">
+            {visible.map((a) => (
+              <article key={a._id} className="card space-y-3">
+                <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="truncate font-bold text-slate-800">{a.patient?.name}</p><p className="truncate text-sm text-slate-500">with {a.doctor?.user?.name}</p></div><StatusBadge status={a.status} /></div>
+                <div className="grid grid-cols-2 gap-3 border-t border-slate-100 pt-3 text-xs"><div><p className="text-slate-400">Specialty</p><p className="font-semibold text-brand-600">{a.doctor?.specialty}</p></div><div><p className="text-slate-400">Date</p><p className="font-semibold text-slate-700">{formatDate(a.date)}</p></div><div className="col-span-2"><p className="text-slate-400">Slot</p><p className="font-semibold text-slate-700">{DAYS_SHORT[a.slot?.dayOfWeek]} {a.slot?.startTime}–{a.slot?.endTime}</p></div></div>
+              </article>
+            ))}
+          </div>
+          <div className="card hidden overflow-x-auto p-0 md:block">
+          <table className="min-w-[760px] w-full text-sm">
             <thead>
               <tr className="border-b border-slate-100 text-left text-xs uppercase tracking-wide text-slate-400">
                 <th className="px-5 py-3">Patient</th>
@@ -94,7 +103,8 @@ export default function AdminAppointments() {
               ))}
             </tbody>
           </table>
-        </div>
+          </div>
+        </>
       )}
     </div>
   );

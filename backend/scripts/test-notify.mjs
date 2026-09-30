@@ -1,4 +1,4 @@
-const API = "http://localhost:4000/api";
+const API = process.env.API_URL || "http://localhost:4000/api";
 let pass = 0, fail = 0;
 const ok = (n, c, x = "") => { c ? pass++ : fail++; console.log(`  ${c ? "✅" : "❌"} ${n} ${x}`); };
 
@@ -11,11 +11,11 @@ async function req(method, path, token, body) {
   let data = null; try { data = await res.json(); } catch {}
   return { status: res.status, data };
 }
-const nextDate = (dow) => { const d = new Date(); d.setDate(d.getDate() + ((dow - d.getDay() + 7) % 7)); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
+const nextDate = (dow) => { const d = new Date(); d.setDate(d.getDate() + ((dow - d.getDay() + 7) % 7) + 7); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
 
 async function main() {
   console.log("\n[Registration with phone/age/sex]");
-  const email = `e2e_${Math.floor(performance.now())}@test.com`;
+  const email = `e2e_${Date.now()}@test.com`;
   const missing = await req("POST", "/auth/register", null, { name: "No Phone", email: `np_${email}`, password: "Pass@123" });
   ok("register without phone/age/sex rejected (400)", missing.status === 400, `-> ${missing.status}`);
 

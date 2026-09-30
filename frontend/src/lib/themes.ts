@@ -1,6 +1,5 @@
-// Live theming: Tailwind v4 brand-* utilities resolve to var(--color-brand-*),
-// so overriding those custom properties on :root recolors the whole app.
-
+// Portal-only theming: Tailwind brand utilities inherit these custom properties
+// from the nearest .portal-theme container, leaving the public website untouched.
 export interface Theme {
   name: string;
   swatch: string; // representative color for the picker
@@ -43,9 +42,10 @@ export const THEMES: Theme[] = [
 const STEPS = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900];
 const KEY = "polyclinic_theme";
 
-export function applyTheme(name: string) {
+export function applyTheme(name: string, target?: HTMLElement | null) {
   const theme = THEMES.find((t) => t.name === name) ?? THEMES[0];
-  const root = document.documentElement;
+  const root = target ?? document.querySelector<HTMLElement>(".portal-theme");
+  if (!root) return;
   theme.scale.forEach((color, i) => {
     root.style.setProperty(`--color-brand-${STEPS[i]}`, color);
   });
@@ -54,8 +54,4 @@ export function applyTheme(name: string) {
 
 export function getTheme(): string {
   return localStorage.getItem(KEY) ?? "Emerald";
-}
-
-export function initTheme() {
-  applyTheme(getTheme());
 }

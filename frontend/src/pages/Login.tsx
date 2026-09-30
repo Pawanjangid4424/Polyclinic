@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import {
   HeartPulse,
@@ -18,7 +18,7 @@ import {
 import { useAuth } from "../context/AuthContext";
 import { api, apiError } from "../api/client";
 import type { Review, Doctor } from "../api/types";
-import { img, doctorPhotoById } from "../lib/landingImages";
+import { img, doctorPhotoById, doctorPhotoByName } from "../lib/landingImages";
 import { Stars } from "../components/ui/Stars";
 
 const SLIDES = [
@@ -60,6 +60,7 @@ const TONE: Record<string, string> = {
 export default function Login() {
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
@@ -70,8 +71,20 @@ export default function Login() {
 
   // A doctor chosen on the public site before signing in (keep it for the
   // booking page — we only read it here, we don't clear it).
-  const pendingId = useMemo(() => sessionStorage.getItem("pendingDoctorId"), []);
+  const bookingDoctorId = (location.state as { bookingDoctorId?: string } | null)?.bookingDoctorId;
+  const pendingId = useMemo(
+    () => bookingDoctorId && sessionStorage.getItem("pendingDoctorId") === bookingDoctorId
+      ? bookingDoctorId
+      : null,
+    [bookingDoctorId]
+  );
   const [pendingDoctor, setPendingDoctor] = useState<Doctor | null>(null);
+
+  // A regular navbar Login must always use the standard rotating login panel.
+  // Only a doctor-card booking click enables the booking-specific panel.
+  useEffect(() => {
+    if (!bookingDoctorId) sessionStorage.removeItem("pendingDoctorId");
+  }, [bookingDoctorId]);
 
   // Rotate hero slides (only matters in default mode)
   useEffect(() => {
@@ -95,11 +108,11 @@ export default function Login() {
 
   const review = reviews.length ? reviews[slide % reviews.length] : null;
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
+  async function signIn(loginEmail: string, loginPassword: string) {
+    if (busy) return;
     setBusy(true);
     try {
-      const user = await login(email, password);
+      const user = await login(loginEmail, loginPassword);
       toast.success(`Welcome back, ${user.name.split(" ")[0]}!`);
       navigate(
         user.role === "admin"
@@ -117,9 +130,15 @@ export default function Login() {
     }
   }
 
-  function fill(d: (typeof DEMO)[number]) {
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    await signIn(email, password);
+  }
+
+  async function demoLogin(d: (typeof DEMO)[number]) {
     setEmail(d.email);
     setPassword(d.password);
+    await signIn(d.email, d.password);
   }
 
   return (
@@ -130,10 +149,12 @@ export default function Login() {
           /* --- Booking-with-doctor mode: show the chosen doctor's photo --- */
           <>
             <img
-              src={doctorPhotoById(pendingId, 1200)}
-              alt=""
-              className="absolute inset-0 h-full w-full object-cover"
-              style={{ transform: "scale(1.05)" }}
+              src={pendingDoctor
+                ? doctorPhotoByName(pendingDoctor.user.name, pendingDoctor._id, pendingDoctor.photo)
+                : doctorPhotoById(pendingId, 1200)}
+              alt={pendingDoctor?.user.name ?? "Selected doctor"}
+              className="absolute inset-0 h-full w-full object-cover object-top"
+              style={{ transform: "scale(1.02) translateY(2.5%)", transformOrigin: "top center" }}
             />
             <div className="absolute inset-0 bg-gradient-to-br from-brand-900/85 via-brand-800/75 to-slate-900/85" />
 
@@ -156,9 +177,11 @@ export default function Login() {
                 {/* Doctor card */}
                 <div className="mt-5 flex items-center gap-4 rounded-2xl bg-white/10 p-4 backdrop-blur">
                   <img
-                    src={doctorPhotoById(pendingId, 200)}
+                    src={pendingDoctor
+                      ? doctorPhotoByName(pendingDoctor.user.name, pendingDoctor._id, pendingDoctor.photo)
+                      : doctorPhotoById(pendingId, 200)}
                     alt={pendingDoctor?.user.name ?? "Doctor"}
-                    className="h-20 w-20 shrink-0 rounded-2xl object-cover ring-2 ring-white/30"
+                    className="h-20 w-20 shrink-0 rounded-2xl object-cover object-top ring-2 ring-white/30"
                   />
                   <div>
                     <p className="text-lg font-bold">
@@ -292,9 +315,11 @@ export default function Login() {
           {pendingId && (
             <div className="mb-5 flex items-center gap-3 rounded-2xl border border-brand-100 bg-brand-50 p-3 lg:hidden">
               <img
-                src={doctorPhotoById(pendingId, 120)}
-                alt=""
-                className="h-12 w-12 rounded-xl object-cover"
+                src={pendingDoctor
+                  ? doctorPhotoByName(pendingDoctor.user.name, pendingDoctor._id, pendingDoctor.photo)
+                  : doctorPhotoById(pendingId, 120)}
+                alt={pendingDoctor?.user.name ?? "Selected doctor"}
+                className="h-12 w-12 rounded-xl object-cover object-top"
               />
               <div className="text-sm">
                 <p className="font-semibold text-slate-800">
@@ -368,7 +393,8 @@ export default function Login() {
                 <button
                   key={d.label}
                   type="button"
-                  onClick={() => fill(d)}
+                  onClick={() => void demoLogin(d)}
+                  disabled={busy}
                   className={`rounded-xl border px-2 py-2 text-xs font-semibold transition active:scale-95 ${TONE[d.tone]}`}
                 >
                   {d.label}
@@ -376,7 +402,7 @@ export default function Login() {
               ))}
             </div>
             <p className="mt-2 text-center text-[11px] text-slate-400">
-              Click a role to autofill, then press Sign in.
+              Click a role to sign in instantly.
             </p>
           </div>
 

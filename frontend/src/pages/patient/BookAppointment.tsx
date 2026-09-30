@@ -17,8 +17,8 @@ import type { Doctor, Slot } from "../../api/types";
 import { SkeletonCards } from "../../components/ui/Skeleton";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { Modal } from "../../components/ui/Modal";
-import { DAYS, DAYS_SHORT, todayISO, weekdayOf } from "../../lib/format";
-import { doctorPhotoById } from "../../lib/landingImages";
+import { DAYS, DAYS_SHORT, todayISO, weekdayOf, formatSlotTime, timePeriod } from "../../lib/format";
+import { doctorPhotoByName } from "../../lib/landingImages";
 
 export default function BookAppointment() {
   const [doctors, setDoctors] = useState<Doctor[]>([]);
@@ -117,9 +117,9 @@ export default function BookAppointment() {
             >
               <div className="flex items-center gap-3">
                 <img
-                  src={doctorPhotoById(d._id, 160)}
+                  src={doctorPhotoByName(d.user.name, d._id, d.photo)}
                   alt={d.user.name}
-                  className="h-14 w-14 shrink-0 rounded-2xl object-cover"
+                  className="h-14 w-14 shrink-0 rounded-2xl object-cover object-top"
                 />
                 <div className="min-w-0">
                   <p className="truncate font-semibold text-slate-800">{d.user.name}</p>
@@ -165,11 +165,11 @@ function DoctorProfile({ doctor, onBooked }: { doctor: Doctor; onBooked: () => v
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col items-center gap-4 rounded-2xl bg-gradient-to-br from-brand-500 to-brand-700 p-6 text-center text-white sm:flex-row sm:text-left">
+      <div className="flex flex-col items-center gap-4 rounded-2xl bg-brand-600 p-6 text-center text-white sm:flex-row sm:text-left">
         <img
-          src={doctorPhotoById(doctor._id, 240)}
+          src={doctorPhotoByName(doctor.user.name, doctor._id, doctor.photo)}
           alt={doctor.user.name}
-          className="h-24 w-24 shrink-0 rounded-2xl object-cover ring-4 ring-white/25"
+          className="h-24 w-24 shrink-0 rounded-2xl object-cover object-top ring-4 ring-white/25"
         />
         <div>
           <h2 className="text-xl font-bold">{doctor.user.name}</h2>
@@ -304,8 +304,8 @@ function BookingForm({ doctor, onDone }: { doctor: Doctor; onDone: () => void })
                   : "border-slate-200 hover:border-slate-300"
               }`}
             >
-              <span className="block font-semibold">{DAYS_SHORT[s.dayOfWeek]}</span>
-              {s.startTime}–{s.endTime}
+              <span className="block font-semibold">{DAYS_SHORT[s.dayOfWeek]} · {timePeriod(s.startTime)}</span>
+              <span className="mt-0.5 block">{formatSlotTime(s.startTime, s.endTime)}</span>
             </button>
           ))}
         </div>

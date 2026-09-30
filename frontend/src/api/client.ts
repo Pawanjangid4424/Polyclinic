@@ -29,8 +29,18 @@ if (stored) {
 /** Pulls a human-friendly message out of an axios error. */
 export function apiError(err: unknown): string {
   if (axios.isAxiosError(err)) {
+    const data = err.response?.data as {
+      message?: string;
+      details?: { fieldErrors?: Record<string, string[]>; formErrors?: string[] };
+    } | undefined;
+    const fieldMessage = data?.details?.fieldErrors
+      ? Object.values(data.details.fieldErrors).flat().find(Boolean)
+      : undefined;
+    const formMessage = data?.details?.formErrors?.find(Boolean);
     return (
-      (err.response?.data as { message?: string })?.message ||
+      fieldMessage ||
+      formMessage ||
+      data?.message ||
       err.message ||
       "Something went wrong"
     );

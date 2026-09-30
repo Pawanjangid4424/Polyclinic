@@ -45,7 +45,7 @@ export default function AdminPatients() {
       </div>
 
       {/* Summary */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-4">
         <Stat icon={Users} label="Total patients" value={data.summary.total} tone="bg-brand-50 text-brand-600" />
         <Stat icon={BellRing} label="Due for follow-up" value={data.summary.due} tone="bg-rose-50 text-rose-600" />
         <Stat icon={UserPlus} label="New patients" value={data.summary.newPatients} tone="bg-blue-50 text-blue-600" />
@@ -53,8 +53,8 @@ export default function AdminPatients() {
       </div>
 
       {data.summary.due > 0 && (
-        <div className="flex items-center gap-2 rounded-xl border border-rose-100 bg-rose-50 px-4 py-3 text-sm text-rose-700">
-          <BellRing size={16} />
+        <div className="flex items-start gap-2 rounded-xl border border-rose-100 bg-rose-50 px-3 py-3 text-sm text-rose-700 sm:px-4">
+          <BellRing size={16} className="mt-0.5 shrink-0" />
           <span>
             <b>{data.summary.due}</b> patient{data.summary.due > 1 ? "s" : ""} haven't visited in over 3 months —
             a great opportunity to recommend a check-up.
@@ -63,12 +63,12 @@ export default function AdminPatients() {
       )}
 
       {/* Filters */}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible">
         {FILTERS.map((f) => (
           <button
             key={f}
             onClick={() => setFilter(f)}
-            className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+            className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
               filter === f
                 ? "bg-brand-600 text-white shadow-sm"
                 : "bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50"
@@ -82,8 +82,12 @@ export default function AdminPatients() {
       {visible.length === 0 ? (
         <EmptyState icon={Users} title="No patients here" message="Nothing matches this filter." />
       ) : (
-        <div className="card overflow-x-auto p-0">
-          <table className="w-full text-sm">
+        <>
+          <div className="space-y-3 md:hidden">
+            {visible.map((p) => <PatientCard key={p._id} p={p} />)}
+          </div>
+          <div className="card hidden overflow-x-auto p-0 md:block">
+          <table className="min-w-[760px] w-full text-sm">
             <thead>
               <tr className="border-b border-slate-100 text-left text-xs uppercase tracking-wide text-slate-400">
                 <th className="px-5 py-3">Patient</th>
@@ -100,10 +104,16 @@ export default function AdminPatients() {
               ))}
             </tbody>
           </table>
-        </div>
+          </div>
+        </>
       )}
     </div>
   );
+}
+
+function PatientCard({ p }: { p: AdminPatient }) {
+  const f = FOLLOW[p.followUp];
+  return <article className="card space-y-3"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="truncate font-bold text-slate-800">{p.name}</p><p className="text-xs capitalize text-slate-400">{p.age ? `${p.age} yrs` : "Age not added"}{p.gender ? ` · ${p.gender}` : ""}</p></div><span className={`badge shrink-0 ring-1 ${f.cls}`}>{f.label}</span></div><div className="space-y-1 border-t border-slate-100 pt-3"><p className="flex items-center gap-2 break-all text-xs text-slate-500"><Phone size={13} className="shrink-0" />{p.phone ?? "—"}</p><p className="flex items-center gap-2 break-all text-xs text-slate-500"><Mail size={13} className="shrink-0" />{p.email}</p></div><div className="grid grid-cols-3 gap-2 text-xs"><div><p className="text-slate-400">Visits</p><p className="font-bold text-slate-700">{p.totalVisits}</p></div><div><p className="text-slate-400">Last visit</p><p className="font-semibold text-slate-700">{p.lastVisit ? formatDate(p.lastVisit) : "Never"}</p></div><div><p className="text-slate-400">Dues</p><p className={p.dues > 0 ? "font-bold text-amber-600" : "text-slate-500"}>{p.dues > 0 ? inr(p.dues) : "—"}</p></div></div></article>;
 }
 
 function PatientRow({ p }: { p: AdminPatient }) {

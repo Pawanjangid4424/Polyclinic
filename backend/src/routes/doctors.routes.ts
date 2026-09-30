@@ -75,6 +75,12 @@ router.post(
       qualification,
       languages,
       bio,
+      photo,
+      medicalRegistrationNumber,
+      medicalCouncil,
+      registrationYear,
+      verificationDocument,
+      verificationDocumentName,
     } = req.body;
 
     const exists = await User.findOne({ email });
@@ -96,6 +102,12 @@ router.post(
       qualification,
       languages,
       bio,
+      photo,
+      medicalRegistrationNumber,
+      medicalCouncil,
+      registrationYear,
+      verificationDocument,
+      verificationDocumentName,
     });
     const populated = await doctor.populate("user", "name email phone");
     res.status(201).json(populated);
@@ -109,11 +121,25 @@ router.patch(
   authorize("admin"),
   validateBody(updateDoctorSchema),
   asyncHandler(async (req, res) => {
-    const doctor = await Doctor.findByIdAndUpdate(req.params.id, req.body, {
+    const doctor = await Doctor.findById(req.params.id);
+    if (!doctor) throw new ApiError(404, "Doctor not found");
+
+    const { name, email, password, phone, ...profileUpdates } = req.body;
+    if (email) {
+      const duplicate = await User.findOne({ email, _id: { $ne: doctor.user } });
+      if (duplicate) throw new ApiError(409, "Email already registered");
+    }
+    const userUpdates: Record<string, unknown> = {};
+    if (name !== undefined) userUpdates.name = name;
+    if (email !== undefined) userUpdates.email = email;
+    if (phone !== undefined) userUpdates.phone = phone;
+    if (password) userUpdates.passwordHash = await hashPassword(password);
+    if (Object.keys(userUpdates).length) await User.findByIdAndUpdate(doctor.user, userUpdates);
+
+    const updated = await Doctor.findByIdAndUpdate(req.params.id, profileUpdates, {
       new: true,
     }).populate("user", "name email phone");
-    if (!doctor) throw new ApiError(404, "Doctor not found");
-    res.json(doctor);
+    res.json(updated);
   })
 );
 

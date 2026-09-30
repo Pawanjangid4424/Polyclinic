@@ -6,7 +6,7 @@ import type { Slot } from "../../api/types";
 import { SkeletonList } from "../../components/ui/Skeleton";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { useConfirm } from "../../components/ui/ConfirmDialog";
-import { DAYS } from "../../lib/format";
+import { DAYS, formatSlotTime, timePeriod } from "../../lib/format";
 
 export default function DoctorSlots() {
   const confirm = useConfirm();
@@ -143,7 +143,7 @@ export default function DoctorSlots() {
                     }`}
                   >
                     <Clock size={14} className={s.isActive ? "text-brand-500" : "text-slate-300"} />
-                    <span className="font-semibold">{s.startTime}–{s.endTime}</span>
+                    <span><span className="block text-xs text-slate-400">{timePeriod(s.startTime)}</span><span className="font-semibold">{formatSlotTime(s.startTime, s.endTime)}</span></span>
                     <button
                       onClick={() => toggle(s)}
                       className="text-slate-400 transition hover:text-brand-600"

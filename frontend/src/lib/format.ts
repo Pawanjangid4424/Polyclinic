@@ -1,5 +1,3 @@
-import type { AppointmentStatus } from "../api/types";
-
 export const DAYS = [
   "Sunday",
   "Monday",
@@ -40,21 +38,6 @@ export function formatDateTime(iso: string): string {
   });
 }
 
-export function statusBadgeClass(status: AppointmentStatus): string {
-  switch (status) {
-    case "Requested":
-      return "bg-amber-100 text-amber-700";
-    case "Confirmed":
-      return "bg-blue-100 text-blue-700";
-    case "Completed":
-      return "bg-green-100 text-green-700";
-    case "Cancelled":
-      return "bg-red-100 text-red-700";
-    default:
-      return "bg-slate-100 text-slate-700";
-  }
-}
-
 /** Today's date as YYYY-MM-DD (local). */
 export function todayISO(): string {
   const d = new Date();
@@ -65,4 +48,23 @@ export function todayISO(): string {
 /** Weekday (0-6) of a YYYY-MM-DD date string. */
 export function weekdayOf(date: string): number {
   return new Date(`${date}T00:00:00`).getDay();
+}
+
+export function formatTime12(time?: string): string {
+  if (!time) return "—";
+  const [hoursText, minutes = "00"] = time.split(":");
+  const hours = Number(hoursText);
+  if (!Number.isFinite(hours)) return time;
+  return `${hours % 12 || 12}:${minutes} ${hours >= 12 ? "PM" : "AM"}`;
+}
+
+export function timePeriod(time?: string): "Morning" | "Afternoon" | "Evening" {
+  const hours = Number(time?.split(":")[0] ?? 0);
+  if (hours < 12) return "Morning";
+  if (hours < 17) return "Afternoon";
+  return "Evening";
+}
+
+export function formatSlotTime(start?: string, end?: string): string {
+  return `${formatTime12(start)} – ${formatTime12(end)}`;
 }

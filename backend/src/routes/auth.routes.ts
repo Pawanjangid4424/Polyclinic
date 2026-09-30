@@ -11,34 +11,15 @@ import { registerSchema, loginSchema } from "../validation/schemas";
 
 const router = Router();
 
-// POST /api/auth/register  (patients, or self-serve doctor signup)
+// POST /api/auth/register (patient self-registration only)
 router.post(
   "/register",
   validateBody(registerSchema),
   asyncHandler(async (req, res) => {
-    const {
-      name,
-      email,
-      password,
-      phone,
-      age,
-      gender,
-      role,
-      specialty,
-      consultationFee,
-      experience,
-      qualification,
-      languages,
-      bio,
-    } = req.body;
+    const { name, email, password, phone, age, gender } = req.body;
 
     const exists = await User.findOne({ email });
     if (exists) throw new ApiError(409, "Email already registered");
-
-    const finalRole = role === "doctor" ? "doctor" : "patient";
-    if (finalRole === "doctor" && !specialty) {
-      throw new ApiError(400, "Specialty is required to register as a doctor");
-    }
 
     const passwordHash = await hashPassword(password);
     const user = await User.create({
@@ -48,20 +29,8 @@ router.post(
       phone,
       age,
       gender,
-      role: finalRole,
+      role: "patient",
     });
-
-    if (finalRole === "doctor") {
-      await Doctor.create({
-        user: user._id,
-        specialty,
-        consultationFee: consultationFee ?? 500,
-        experience: experience ?? 0,
-        qualification,
-        languages,
-        bio,
-      });
-    }
 
     const token = signToken({ sub: user._id.toString(), role: user.role, name: user.name });
     res.status(201).json({ token, user });

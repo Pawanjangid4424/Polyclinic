@@ -7,7 +7,7 @@ import {
   ShieldCheck,
   CheckCircle2,
 } from "lucide-react";
-import { HERO_SLIDES, img } from "../../lib/landingImages";
+import { HERO_SLIDES } from "../../lib/landingImages";
 
 export function HeroSlider({ onBook }: { onBook: () => void }) {
   const [i, setI] = useState(0);
@@ -22,29 +22,27 @@ export function HeroSlider({ onBook }: { onBook: () => void }) {
   const go = (n: number) => setI((n + count) % count);
 
   return (
-    <section id="home" className="relative h-[88vh] min-h-[560px] w-full overflow-hidden">
+    <section id="home" className="hero-slider relative w-full overflow-hidden">
       {/* Slides */}
       {HERO_SLIDES.map((s, idx) => (
         <div
           key={s.id}
-          className="absolute inset-0 transition-opacity duration-[1200ms] ease-out"
+          className="hero-slide absolute inset-0 transition-opacity duration-[1200ms] ease-out motion-reduce:transition-none"
           style={{ opacity: idx === i ? 1 : 0 }}
         >
           <img
-            src={img(s.id, 1600, 70)}
+            src={s.src}
             alt=""
-            className="h-full w-full object-cover"
-            style={{
-              transform: idx === i ? "scale(1.08)" : "scale(1)",
-              transition: "transform 6s ease-out",
-            }}
+            className={`hero-photo ${s.imageClass}`}
+            fetchPriority={idx === 0 ? "high" : "auto"}
+            decoding="async"
           />
-          <div className="absolute inset-0 bg-gradient-to-r from-slate-900/85 via-slate-900/60 to-slate-900/30" />
+          <div className="hero-photo-overlay absolute inset-0" />
         </div>
       ))}
 
       {/* Content */}
-      <div className="relative z-10 mx-auto flex h-full max-w-7xl flex-col justify-center px-5 lg:px-8">
+      <div className="hero-copy relative z-10 mx-auto flex h-full max-w-7xl flex-col justify-center px-5 lg:px-8">
         <div className="max-w-2xl text-white">
           <span
             className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold backdrop-blur"
@@ -59,7 +57,7 @@ export function HeroSlider({ onBook }: { onBook: () => void }) {
           </h1>
 
           {/* Rotating sub-line per slide */}
-          <div className="mt-4 h-7 overflow-hidden">
+          <div className="mt-4 min-h-14 sm:min-h-7">
             <p key={i} className="text-lg text-slate-100/90" style={{ animation: "var(--animate-slide-up)" }}>
               {HERO_SLIDES[i].sub}
             </p>

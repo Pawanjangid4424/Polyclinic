@@ -66,7 +66,7 @@ export default function AdminDashboard() {
 
       <SmartInsights />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
+      <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         <StatCard label="Patients" value={data.totals.patients} icon={Users} tone="blue" delay={0} />
         <StatCard label="Doctors" value={data.totals.doctors} icon={Stethoscope} tone="brand" delay={50} />
         <StatCard label="Appointments" value={data.totals.appointments} icon={CalendarDays} tone="violet" delay={100} />
@@ -81,7 +81,7 @@ export default function AdminDashboard() {
           {statusData.length === 0 ? (
             <p className="py-16 text-center text-sm text-slate-400">No data yet.</p>
           ) : (
-            <ResponsiveContainer width="100%" height={270}>
+            <ResponsiveContainer width="100%" height={240}>
               <PieChart>
                 <Pie
                   data={statusData}
@@ -108,7 +108,7 @@ export default function AdminDashboard() {
           {data.topSpecialties.length === 0 ? (
             <p className="py-16 text-center text-sm text-slate-400">No appointment data yet.</p>
           ) : (
-            <ResponsiveContainer width="100%" height={270}>
+            <ResponsiveContainer width="100%" height={240}>
               <BarChart data={data.topSpecialties} margin={{ top: 10 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
                 <XAxis
@@ -128,9 +128,13 @@ export default function AdminDashboard() {
         </div>
       </div>
 
-      <div className="card overflow-x-auto p-0">
+      <div className="card p-0">
         <h3 className="px-5 pt-5 font-bold text-slate-700">Recent appointments</h3>
-        <table className="mt-3 w-full text-sm">
+        <div className="mt-3 space-y-2 px-3 pb-3 md:hidden">
+          {data.recentAppointments.map((a) => <div key={a._id} className="rounded-xl border border-slate-100 p-3"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="truncate font-semibold text-slate-700">{a.patient?.name}</p><p className="truncate text-xs text-slate-500">{a.doctor?.user?.name}</p></div><StatusBadge status={a.status} /></div><p className="mt-2 text-xs text-slate-400">{formatDate(a.date)}</p></div>)}
+          {data.recentAppointments.length === 0 && <p className="py-5 text-center text-sm text-slate-400">No appointments yet.</p>}
+        </div>
+        <div className="hidden overflow-x-auto md:block"><table className="mt-3 min-w-[620px] w-full text-sm">
           <thead>
             <tr className="border-b border-slate-100 text-left text-xs uppercase tracking-wide text-slate-400">
               <th className="px-5 py-3">Patient</th>
@@ -156,7 +160,7 @@ export default function AdminDashboard() {
               </tr>
             )}
           </tbody>
-        </table>
+        </table></div>
       </div>
     </div>
   );
@@ -185,14 +189,14 @@ function SmartInsights() {
 
   return (
     <div className="overflow-hidden rounded-2xl border border-brand-100 bg-gradient-to-br from-brand-50 to-white p-5 shadow-sm">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2.5">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-2.5">
           <span className="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 text-white">
             <Sparkles size={20} />
           </span>
           <div>
             <h3 className="font-bold text-slate-800">Smart Insights</h3>
-            <p className="text-xs text-slate-500">AI-generated analysis of your clinic data</p>
+            <p className="text-xs text-slate-500 max-[420px]:hidden">AI-generated analysis of your clinic data</p>
           </div>
         </div>
         <button
@@ -202,7 +206,7 @@ function SmartInsights() {
           title="Regenerate"
         >
           <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
-          Refresh
+          <span className="hidden sm:inline">Refresh</span>
         </button>
       </div>
 

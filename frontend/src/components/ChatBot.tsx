@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { MessageCircle, X, Send, Bot, Sparkles } from "lucide-react";
+import { X, Send } from "lucide-react";
 import { api, apiError } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import type { Role } from "../api/types";
@@ -8,6 +8,10 @@ interface Msg {
   role: "user" | "assistant";
   content: string;
 }
+
+// Change these Tailwind classes to adjust the closed Poly mascot size.
+// h-16/w-16 = 64px, h-20/w-20 = 80px, h-24/w-24 = 96px.
+const POLY_LAUNCHER_SIZE = "h-14 w-14 sm:h-16 sm:w-16";
 
 const GREETING: Record<string, string> = {
   guest: "Hi! I'm **Poly** 👋 your Polyclinic assistant. Ask me about our doctors, specialities, timings or how to book an appointment.",
@@ -73,27 +77,35 @@ export function ChatBot() {
       {/* Floating button */}
       <button
         onClick={() => setOpen((v) => !v)}
-        className="fixed bottom-5 right-5 z-50 flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-brand-500 to-brand-700 text-white shadow-xl shadow-brand-600/40 transition hover:scale-105"
+        className={`fixed bottom-3 right-3 z-50 flex cursor-pointer items-center justify-center text-white transition-transform duration-200 hover:scale-105 sm:bottom-5 sm:right-5 ${open ? "h-12 w-12 rounded-full bg-brand-600 shadow-lg shadow-brand-600/25 sm:h-14 sm:w-14" : `${POLY_LAUNCHER_SIZE} bg-transparent drop-shadow-[0_6px_8px_rgba(15,23,42,0.18)]`}`}
         aria-label="Chat with Poly"
       >
-        {open ? <X size={24} /> : <MessageCircle size={24} />}
-        {!open && (
-          <span className="absolute -right-0.5 -top-0.5 grid h-5 w-5 place-items-center rounded-full bg-amber-400 text-[10px]">
-            <Sparkles size={12} className="text-white" />
-          </span>
+        {open ? (
+          <X size={24} />
+        ) : (
+          <img
+            src="/images/poly-chatbot-cutout.png"
+            alt="Poly chatbot"
+            className="block h-full w-full object-contain"
+            draggable={false}
+          />
         )}
       </button>
 
       {/* Panel */}
       {open && (
         <div
-          className="fixed bottom-24 right-5 z-50 flex h-[70vh] max-h-[560px] w-[calc(100vw-2.5rem)] max-w-sm flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+          className="fixed bottom-20 left-3 right-3 z-50 flex h-[min(70vh,560px)] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl sm:bottom-24 sm:left-auto sm:right-5 sm:w-[calc(100vw-2.5rem)] sm:max-w-sm"
           style={{ animation: "var(--animate-scale-in)" }}
         >
           {/* Header */}
-          <div className="flex items-center gap-3 bg-gradient-to-br from-brand-600 to-brand-700 px-4 py-3 text-white">
-            <span className="grid h-10 w-10 place-items-center rounded-full bg-white/15">
-              <Bot size={22} />
+          <div className="flex items-center gap-3 bg-brand-600 px-4 py-3 text-white">
+            <span className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-full bg-white">
+              <img
+                src="/images/poly-chatbot-cutout.png"
+                alt="Poly"
+                className="h-full w-full object-contain"
+              />
             </span>
             <div className="flex-1">
               <p className="font-bold leading-tight">Poly Assistant</p>

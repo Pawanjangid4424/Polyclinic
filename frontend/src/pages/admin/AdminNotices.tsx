@@ -75,7 +75,7 @@ export default function AdminNotices() {
           <label className="label">Message</label>
           <textarea className="input" rows={3} value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Write your announcement…" required minLength={2} />
         </div>
-        <button className="btn-primary" disabled={busy}>
+        <button className="btn-primary w-full sm:w-auto" disabled={busy}>
           <Send size={15} /> {busy ? "Posting…" : "Post announcement"}
         </button>
       </form>
@@ -92,12 +92,12 @@ export default function AdminNotices() {
               className="card card-hover"
               style={{ animation: "var(--animate-slide-up)", animationDelay: `${i * 40}ms` }}
             >
-              <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start justify-between gap-2 sm:gap-3">
                 <div className="flex items-start gap-3">
                   <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600">
                     <Megaphone size={18} />
                   </span>
-                  <div>
+                  <div className="min-w-0">
                     <h3 className="font-semibold text-slate-800">{a.title}</h3>
                     <p className="mt-0.5 text-sm text-slate-600">{a.message}</p>
                     <p className="mt-1 text-xs text-slate-400">{formatDateTime(a.createdAt)}</p>

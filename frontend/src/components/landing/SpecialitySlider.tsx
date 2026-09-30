@@ -1,103 +1,127 @@
 import { useState } from "react";
-import { ChevronLeft, ChevronRight, ArrowRight } from "lucide-react";
 import { SPECIALITIES, type Speciality } from "../../lib/specialities";
-import { SPECIALITY_IMAGE, img } from "../../lib/landingImages";
+import { SPECIALITY_IMAGE } from "../../lib/landingImages";
 
-// Split specialities into slides of 4 -> 2 slides.
-function chunk<T>(arr: T[], size: number): T[][] {
-  const out: T[][] = [];
-  for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
-  return out;
-}
+const SECTION_COPY = "Comprehensive care across a wide range of medical specialities, delivered by experienced doctors.";
 
 export function SpecialitySlider() {
-  const slides = chunk(SPECIALITIES, 4);
-  const [page, setPage] = useState(0);
-  const go = (n: number) => setPage((n + slides.length) % slides.length);
+  const [activeName, setActiveName] = useState(SPECIALITIES[0].name);
+  const active = SPECIALITIES.find((item) => item.name === activeName) ?? SPECIALITIES[0];
 
   return (
-    <div className="mt-10">
-      <div className="overflow-hidden">
-        <div
-          className="flex transition-transform duration-500 ease-out"
-          style={{ transform: `translateX(-${page * 100}%)` }}
-        >
-          {slides.map((group, gi) => (
-            <div key={gi} className="grid w-full shrink-0 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {group.map((s) => (
-                <SpecialityCard key={s.name} s={s} />
-              ))}
-            </div>
-          ))}
+    <div>
+      <div className="hidden min-h-[480px] items-stretch gap-6 md:grid md:grid-cols-[0.82fr_1.12fr_1.65fr]">
+        <SectionIntro />
+        <FeaturedCard speciality={active} />
+
+        <div className="group/marquee min-w-0 overflow-hidden">
+          <div className="speciality-marquee-track flex h-[480px] w-max gap-4 group-hover/marquee:[animation-play-state:paused] focus-within:[animation-play-state:paused]">
+            {[0, 1].map((set) => (
+              <div key={set} className="grid shrink-0 grid-flow-col grid-rows-2 gap-3" aria-hidden={set === 1}>
+                {SPECIALITIES.slice(1).map((speciality) => (
+                  <CompactCard
+                    key={`${set}-${speciality.name}`}
+                    speciality={speciality}
+                    active={speciality.name === activeName}
+                    onActivate={() => setActiveName(speciality.name)}
+                    tabIndex={set === 1 ? -1 : 0}
+                  />
+                ))}
+              </div>
+            ))}
+          </div>
         </div>
       </div>
 
-      {/* Controls */}
-      <div className="mt-7 flex items-center justify-center gap-4">
-        <button
-          onClick={() => go(page - 1)}
-          className="grid h-10 w-10 place-items-center rounded-full border border-slate-200 bg-white text-slate-600 transition hover:border-brand-300 hover:text-brand-600"
-          aria-label="Previous"
-        >
-          <ChevronLeft size={18} />
-        </button>
-        <div className="flex gap-2">
-          {slides.map((_, i) => (
-            <button
-              key={i}
-              onClick={() => go(i)}
-              className={`h-2 rounded-full transition-all ${
-                i === page ? "w-7 bg-brand-600" : "w-2 bg-slate-300 hover:bg-slate-400"
-              }`}
-              aria-label={`Slide ${i + 1}`}
-            />
+      <div className="md:hidden">
+        <SectionIntro />
+        <div className="-mx-4 mt-7 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {SPECIALITIES.map((speciality) => (
+            <FeaturedCard key={speciality.name} speciality={speciality} mobile />
           ))}
         </div>
-        <button
-          onClick={() => go(page + 1)}
-          className="grid h-10 w-10 place-items-center rounded-full border border-slate-200 bg-white text-slate-600 transition hover:border-brand-300 hover:text-brand-600"
-          aria-label="Next"
-        >
-          <ChevronRight size={18} />
-        </button>
+        <p className="mt-1 text-center text-xs font-medium text-slate-400">Swipe to explore all specialities</p>
       </div>
     </div>
   );
 }
 
-function SpecialityCard({ s }: { s: Speciality }) {
-  const photo = SPECIALITY_IMAGE[s.name];
+function SectionIntro() {
   return (
-    <div>
-      <div className="group relative h-48 overflow-hidden rounded-2xl shadow-sm">
-        {/* Photo */}
-        {photo ? (
-          <img
-            src={img(photo, 600, 65)}
-            alt={s.name}
-            className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110"
-          />
-        ) : (
-          <div className={`h-full w-full ${s.tone}`} />
-        )}
-        <div className="absolute inset-0 bg-gradient-to-t from-slate-900/50 to-transparent" />
+    <div className="flex flex-col justify-center py-6 md:pr-5">
+      <p className="text-sm font-bold uppercase tracking-[0.24em] text-brand-600">What we treat</p>
+      <h2 className="mt-4 text-4xl font-bold leading-[1.08] tracking-tight text-slate-950 md:text-[3.25rem]">Our Specialities</h2>
+      <p className="mt-6 max-w-md text-lg leading-8 text-slate-600">{SECTION_COPY}</p>
+      <div className="mt-9 h-1.5 w-20 rounded-full bg-brand-600" />
+    </div>
+  );
+}
 
-        {/* Icon chip */}
-        <div className={`absolute left-3 top-3 grid h-10 w-10 place-items-center rounded-xl ${s.tone} shadow`}>
-          <s.icon size={20} />
-        </div>
-
-        {/* Info panel slides in from the right on hover */}
-        <div className="absolute inset-0 flex translate-x-full flex-col justify-center bg-brand-700/95 p-5 text-white transition-transform duration-300 ease-out group-hover:translate-x-0">
-          <s.icon size={26} className="text-brand-200" />
-          <h4 className="mt-2 text-lg font-bold">{s.name}</h4>
-          <p className="mt-1 text-sm text-brand-50/90">{s.description}</p>
-          <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-brand-200">
-            Learn more <ArrowRight size={13} />
+function FeaturedCard({ speciality, mobile = false }: { speciality: Speciality; mobile?: boolean }) {
+  const Icon = speciality.icon;
+  return (
+    <article className={`group flex shrink-0 snap-center flex-col overflow-hidden bg-white shadow-[0_20px_50px_-24px_rgba(15,23,42,0.45)] ring-1 ring-slate-200 ${mobile ? "h-[420px] w-[88vw] max-w-[370px]" : "h-[480px]"}`}>
+      <img
+        key={speciality.name}
+        src={SPECIALITY_IMAGE[speciality.name]}
+        alt=""
+        className="min-h-0 flex-1 w-full bg-slate-100 object-contain transition duration-700 motion-safe:animate-[fade-in_500ms_ease-out] group-hover:scale-[1.02]"
+      />
+      <div className="relative z-10 flex min-h-[150px] shrink-0 flex-col justify-center bg-slate-900 px-6 py-5 text-white transition duration-500 group-hover:bg-brand-900">
+        <div className="flex items-center gap-3">
+          <span className="grid h-11 w-11 shrink-0 place-items-center bg-white text-brand-700 shadow-lg">
+            <Icon size={22} />
           </span>
+          <h3 className="text-xl font-bold tracking-tight lg:text-2xl">{speciality.name}</h3>
+        </div>
+        <p className="mt-3 text-sm leading-5 text-slate-100">{speciality.description}</p>
+        <span className="mt-2 text-xs font-bold text-brand-200">Learn more</span>
+      </div>
+    </article>
+  );
+}
+
+function CompactCard({ speciality, active, onActivate, tabIndex }: {
+  speciality: Speciality;
+  active: boolean;
+  onActivate: () => void;
+  tabIndex: number;
+}) {
+  const Icon = speciality.icon;
+  return (
+    <button
+      type="button"
+      tabIndex={tabIndex}
+      onMouseEnter={onActivate}
+      onFocus={onActivate}
+      onClick={onActivate}
+      className={`group flex h-[232px] w-[320px] flex-col overflow-hidden bg-white text-left ring-1 transition duration-500 hover:-translate-y-1 focus:outline-none focus:ring-2 focus:ring-brand-400 ${active ? "ring-brand-400" : "ring-slate-200"}`}
+      aria-label={`${speciality.name}: ${speciality.description}`}
+    >
+      <div className="relative min-h-0 flex-1 overflow-hidden bg-slate-100">
+        <img
+          src={SPECIALITY_IMAGE[speciality.name]}
+          alt=""
+          aria-hidden="true"
+          loading="lazy"
+          className="absolute inset-0 h-full w-full scale-110 object-cover blur-xl"
+        />
+        <div className="absolute inset-0 bg-slate-900/10" />
+        <img
+          src={SPECIALITY_IMAGE[speciality.name]}
+          alt=""
+          loading="lazy"
+          className="relative h-full w-full object-contain transition duration-700 group-hover:scale-[1.03]"
+        />
+      </div>
+      <div className="flex h-[58px] shrink-0 items-center bg-white px-3.5 text-slate-900 transition-colors duration-500 group-hover:bg-slate-50">
+        <div className="flex items-center gap-2.5">
+          <span className={`grid h-9 w-9 shrink-0 place-items-center ${active ? "bg-brand-600 text-white" : "bg-brand-50 text-brand-700"}`}>
+            <Icon size={18} />
+          </span>
+          <h3 className="text-base font-bold">{speciality.name}</h3>
         </div>
       </div>
-      <p className="mt-3 text-center font-semibold text-slate-800">{s.name}</p>
-    </div>
+    </button>
   );
 }

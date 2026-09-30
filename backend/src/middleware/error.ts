@@ -18,9 +18,15 @@ export function errorHandler(
   }
 
   // Mongo duplicate key (e.g. slot-conflict engine, duplicate email/invoice).
-  const e = err as { code?: number; message?: string };
+  const e = err as { code?: number; message?: string; name?: string; path?: string };
   if (e && e.code === 11000) {
     res.status(409).json({ message: "That record already exists or conflicts with an existing one." });
+    return;
+  }
+
+  // Mongoose throws CastError when a route receives a malformed document id.
+  if (e?.name === "CastError") {
+    res.status(400).json({ message: `Invalid identifier${e.path ? ` for ${e.path}` : ""}` });
     return;
   }
 

@@ -46,7 +46,7 @@ export function createApp() {
       credentials: true,
     })
   );
-  app.use(express.json());
+  app.use(express.json({ limit: "2mb" }));
 
   app.get("/api/health", (_req, res) => {
     res.json({ status: "ok", service: "polyclinic-api", time: new Date().toISOString() });

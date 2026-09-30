@@ -8,20 +8,10 @@ export const registerSchema = z.object({
   name: z.string().min(2).max(80),
   email: z.string().email(),
   password: z.string().min(6).max(100),
-  // Phone is mandatory for patient registration.
   phone: z.string().min(10, "Enter a valid phone number").max(20),
   age: z.number().int().min(1).max(120),
   gender: z.enum(["male", "female", "other"]),
-  // Patients self-register. Doctor/admin accounts are created by an admin.
-  role: z.enum(["patient", "doctor"]).optional(),
-  // Required only when role === "doctor"
-  specialty: z.string().min(2).max(80).optional(),
-  consultationFee: z.number().min(0).max(100000).optional(),
-  experience: z.number().int().min(0).max(70).optional(),
-  qualification: z.string().max(200).optional(),
-  languages: z.array(z.string().max(40)).max(10).optional(),
-  bio: z.string().max(1000).optional(),
-});
+}).strict();
 
 export const loginSchema = z.object({
   email: z.string().email(),
@@ -32,22 +22,38 @@ export const createDoctorSchema = z.object({
   name: z.string().min(2).max(80),
   email: z.string().email(),
   password: z.string().min(6).max(100),
-  phone: z.string().min(6).max(20).optional(),
+  phone: z.string().min(6).max(20),
   specialty: z.string().min(2).max(80),
   consultationFee: z.number().min(0).max(100000).default(500),
   experience: z.number().int().min(0).max(70).default(0),
-  qualification: z.string().max(200).optional(),
-  languages: z.array(z.string().max(40)).max(10).optional(),
-  bio: z.string().max(1000).optional(),
+  qualification: z.string().min(2).max(200),
+  languages: z.array(z.string().min(1).max(40)).min(1).max(10),
+  bio: z.string().min(10).max(1000),
+  photo: z.string().max(1_500_000).regex(/^data:image\/(jpeg|png|webp);base64,/, "Upload a valid doctor photo"),
+  medicalRegistrationNumber: z.string().max(80).optional(),
+  medicalCouncil: z.string().max(150).optional(),
+  registrationYear: z.number().int().min(1900).max(2100).optional(),
+  verificationDocument: z.string().max(1_500_000).regex(/^data:(application\/pdf|image\/(jpeg|png|webp));base64,/).optional(),
+  verificationDocumentName: z.string().max(200).optional(),
 });
 
 export const updateDoctorSchema = z.object({
+  name: z.string().min(2).max(80).optional(),
+  email: z.string().email().optional(),
+  password: z.string().min(6).max(100).optional(),
+  phone: z.string().min(6).max(20).optional(),
   specialty: z.string().min(2).max(80).optional(),
   consultationFee: z.number().min(0).max(100000).optional(),
   experience: z.number().int().min(0).max(70).optional(),
   qualification: z.string().max(200).optional(),
   languages: z.array(z.string().max(40)).max(10).optional(),
   bio: z.string().max(1000).optional(),
+  photo: z.string().max(1_500_000).regex(/^data:image\/(jpeg|png|webp);base64,/).optional(),
+  medicalRegistrationNumber: z.string().max(80).optional(),
+  medicalCouncil: z.string().max(150).optional(),
+  registrationYear: z.number().int().min(1900).max(2100).optional(),
+  verificationDocument: z.string().max(1_500_000).regex(/^data:(application\/pdf|image\/(jpeg|png|webp));base64,/).optional(),
+  verificationDocumentName: z.string().max(200).optional(),
 });
 
 export const slotSchema = z.object({
