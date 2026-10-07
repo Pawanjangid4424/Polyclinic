@@ -1,3 +1,12 @@
+/**
+ * pages/patient/MyBills.tsx - BILLS & INVOICES page for patients.
+ *
+ * Bills are created automatically by the server when a doctor marks a visit as Completed.
+ * This page shows two summary cards (total due / total paid) and a table of all bills with
+ * a "Pay now" button for unpaid ones. Payment is SIMULATED: clicking Pay marks the bill as
+ * paid on the server (no real payment gateway is connected).
+ */
+
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { Receipt, CreditCard, CheckCircle2 } from "lucide-react";
@@ -6,12 +15,21 @@ import type { Bill, Appointment } from "../../api/types";
 import { SkeletonList } from "../../components/ui/Skeleton";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { formatDate, inr } from "../../lib/format";
+import { useLive } from "../../context/RealtimeContext";
 
+/**
+ * Page component. `payingId` remembers which bill is being paid so only that button shows
+ * "Paying…".
+ */
 export default function MyBills() {
   const [bills, setBills] = useState<Bill[]>([]);
   const [loading, setLoading] = useState(true);
   const [payingId, setPayingId] = useState("");
 
+  // New bills (after a visit is completed) appear automatically.
+  useLive(["bills"], load);
+
+  /** Fetches the logged-in patient's bills, including the related appointment and doctor. */
   async function load() {
     try {
       const res = await api.get<Bill[]>("/bills/mine");
@@ -27,6 +45,10 @@ export default function MyBills() {
     load();
   }, []);
 
+  /**
+   * Marks one bill as paid (PATCH /bills/:id/pay), shows a success message and reloads the
+   * list.
+   */
   async function pay(id: string) {
     setPayingId(id);
     try {
@@ -42,6 +64,7 @@ export default function MyBills() {
 
   if (loading) return <SkeletonList rows={3} />;
 
+  // Summary amounts: add up (reduce) the amounts of unpaid bills and of paid bills.
   const totalDue = bills
     .filter((b) => b.status === "unpaid")
     .reduce((sum, b) => sum + b.amount, 0);
@@ -81,6 +104,10 @@ export default function MyBills() {
             </div>
           </div>
 
+          {/*
+            Bills table. overflow-x-auto lets the table scroll sideways on narrow phone
+            screens instead of breaking the layout.
+          */}
           <div className="card overflow-x-auto p-0">
             <table className="w-full text-sm">
               <thead>
@@ -95,6 +122,8 @@ export default function MyBills() {
               </thead>
               <tbody>
                 {bills.map((b) => {
+                  // The server sends the bill with its appointment object filled in
+                  // (populated), so we can show the doctor and date.
                   const appt = b.appointment as Appointment;
                   return (
                     <tr key={b._id} className="border-b border-slate-50 last:border-0 hover:bg-slate-50/60">
@@ -118,6 +147,7 @@ export default function MyBills() {
                         </span>
                       </td>
                       <td className="px-5 py-3 text-right">
+                        {/* Only unpaid bills get a Pay button. */}
                         {b.status === "unpaid" && (
                           <button
                             className="btn-primary btn-sm"

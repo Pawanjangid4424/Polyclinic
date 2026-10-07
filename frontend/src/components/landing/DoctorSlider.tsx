@@ -1,3 +1,11 @@
+/**
+ * components/landing/DoctorSlider.tsx - "Find a Doctor" CAROUSEL on the landing page.
+ *
+ * Doctors are shown two per page. All pages sit side by side in one long row; the row is moved
+ * left with a CSS transform (translateX) to reveal the selected page, and the transition makes
+ * the movement smooth. It also handles the loading, error and empty states.
+ */
+
 import { useState } from "react";
 import {
   ChevronLeft,
@@ -12,12 +20,17 @@ import {
 import type { Doctor } from "../../api/types";
 import { doctorPhotoByName } from "../../lib/landingImages";
 
+/** Splits a list into groups of `size`, e.g. [a,b,c,d,e] with size 2 -> [[a,b],[c,d],[e]]. */
 function chunk<T>(items: T[], size: number): T[][] {
   const pages: T[][] = [];
   for (let index = 0; index < items.length; index += size) pages.push(items.slice(index, index + size));
   return pages;
 }
 
+/**
+ * Props: the doctors list, loading/error flags from the parent, an optional retry function and
+ * onBook(doctorId) for the Book buttons.
+ */
 export function DoctorSlider({ doctors, loading = false, error = null, onRetry, onBook }: {
   doctors: Doctor[];
   loading?: boolean;
@@ -25,13 +38,17 @@ export function DoctorSlider({ doctors, loading = false, error = null, onRetry, 
   onRetry?: () => void;
   onBook: (doctorId?: string) => void;
 }) {
+  // Two doctor cards per slide; `page` is the index of the visible slide.
   const pages = chunk(doctors, 2);
   const [page, setPage] = useState(0);
 
+  // Simple status messages instead of the carousel while loading, on error, or when there are
+  // no doctors.
   if (loading) return <p role="status" className="mt-10 text-center text-sm text-slate-500">Loading doctors…</p>;
   if (error) return <div className="mt-10 text-center"><p role="alert" className="text-sm text-slate-500">{error}</p>{onRetry && <button onClick={onRetry} className="btn-primary mt-4">Retry</button>}</div>;
   if (doctors.length === 0) return <p role="status" className="mt-10 text-center text-sm text-slate-500">No doctors are listed yet. Please check back soon.</p>;
 
+  // Go to a page with wrap-around in both directions.
   const go = (next: number) => setPage((next + pages.length) % pages.length);
 
   return (
@@ -40,6 +57,10 @@ export function DoctorSlider({ doctors, loading = false, error = null, onRetry, 
       <NavButton direction="next" onClick={() => go(page + 1)} />
 
       <div className="overflow-hidden rounded-2xl">
+        {/*
+          The moving row: translateX(-page * 100%) shifts it left by whole pages.
+          cubic-bezier gives an "ease-out" feel.
+        */}
         <div className="flex transition-transform duration-700 ease-[cubic-bezier(.22,1,.36,1)]" style={{ transform: `translateX(-${page * 100}%)` }}>
           {pages.map((pair, index) => (
             <div key={index} className="grid w-full shrink-0 gap-6 lg:grid-cols-2">
@@ -60,6 +81,7 @@ export function DoctorSlider({ doctors, loading = false, error = null, onRetry, 
   );
 }
 
+/** Round previous/next arrow on the left/right edge (desktop only - `hidden lg:flex`). */
 function NavButton({ direction, onClick }: { direction: "previous" | "next"; onClick: () => void }) {
   const previous = direction === "previous";
   return (
@@ -69,6 +91,11 @@ function NavButton({ direction, onClick }: { direction: "previous" | "next"; onC
   );
 }
 
+/**
+ * One doctor card: photo on the left, details on the right (speciality, name, qualification,
+ * fee, experience, languages, short bio) and a Book button. Optional fields render only when
+ * present.
+ */
 function DoctorCard({ doctor, onBook }: { doctor: Doctor; onBook: (doctorId?: string) => void }) {
   return (
     <article className="grid min-h-[310px] grid-cols-[0.82fr_1.18fr] overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-[0_20px_60px_-34px_rgba(15,23,42,0.38)] sm:min-h-[400px] sm:grid-cols-[0.9fr_1.2fr] lg:min-h-[350px]">
@@ -99,6 +126,7 @@ function DoctorCard({ doctor, onBook }: { doctor: Doctor; onBook: (doctorId?: st
   );
 }
 
+/** Small icon + value + label block used for fee and experience. */
 function Info({ icon: Icon, label, sublabel }: { icon: typeof Award; label: string; sublabel: string }) {
   return <div className="flex items-center gap-2 sm:gap-3"><span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-50 text-brand-600 sm:h-10 sm:w-10"><Icon size={15} /></span><div><p className="text-xs font-bold text-slate-900 sm:text-base">{label}</p><p className="text-[10px] text-slate-400 sm:text-xs">{sublabel}</p></div></div>;
 }

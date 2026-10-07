@@ -1,9 +1,31 @@
+/**
+ * routes/appointments.routes.ts - APPOINTMENTS API (mounted at /api/appointments).
+ * The most important business logic of the system lives here.
+ *
+ *   POST  /            patient books an appointment            (slot-conflict engine)
+ *   GET   /mine        patient's appointments
+ *   GET   /doctor      logged-in doctor's appointments (?status= ?date= filters)
+ *   GET   /            all appointments                         (admin)
+ *   GET   /:id         one appointment (only its patient, its doctor or an admin)
+ *   PATCH /:id/status  change status: confirm / complete / cancel
+ *
+ * Side effects of a status change: notifications to the other party, automatic bill on
+ * completion, freeing the slot on cancellation, and live refresh events.
+ * How to read a route: router.METHOD(path, ...middleware, handler)
+ * - authenticate        -> must be logged in (valid JWT)
+ * - authorize("admin")  -> only these roles may call it
+ * - validateBody(schema)-> request body must pass the Zod rules
+ * - asyncHandler(...)   -> forwards any error to the central error handler
+ * - publish([...])      -> tells the affected users' browsers to refresh (live updates)
+ */
+
 import { Router } from "express";
 import { Appointment } from "../models/Appointment";
 import { Slot } from "../models/Slot";
 import { Doctor } from "../models/Doctor";
 import { Bill } from "../models/Bill";
 import { asyncHandler } from "../utils/asyncHandler";
+import { publish } from "../utils/realtime";
 import { ApiError } from "../utils/ApiError";
 import { authenticate, authorize } from "../middleware/auth";
 import { validateBody } from "../middleware/validate";
@@ -16,6 +38,7 @@ import { notify } from "../utils/notify";
 
 const router = Router();
 
+/** Formats a date for notification messages, e.g. "Mon, 5 Oct". */
 function fmtDate(date: string): string {
   return new Date(`${date}T00:00:00`).toLocaleDateString("en-IN", {
     weekday: "short",
@@ -24,6 +47,10 @@ function fmtDate(date: string): string {
   });
 }
 
+/**
+ * Related data to load with every appointment: doctor (with the doctor's name/email/phone),
+ * patient, slot, and the virtual bill and prescription.
+ */
 const POPULATE = [
   { path: "doctor", populate: { path: "user", select: "name email phone" } },
   { path: "patient", select: "name email phone" },
@@ -32,10 +59,15 @@ const POPULATE = [
   { path: "prescription" },
 ];
 
+/** Today's date as YYYY-MM-DD (used to reject bookings in the past). */
 function todayStr(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
+/**
+ * Creates an invoice number like INV-LZ3K9F2A-7Q: current time in base 36 + 2 random
+ * characters. The unique index on invoiceNo guarantees no duplicates.
+ */
 function generateInvoiceNo(): string {
   const ts = Date.now().toString(36).toUpperCase();
   const rnd = Math.floor(Math.random() * 1296)
@@ -46,11 +78,22 @@ function generateInvoiceNo(): string {
 }
 
 // Re-query with bill, prescription, doctor, patient & slot populated.
+/** Re-reads an appointment with all related data, so the response contains complete information. */
 async function loadPopulated(id: string) {
   return Appointment.findById(id).populate(POPULATE);
 }
 
 // ---------------------------------------------------------------------------
+/**
+ * Booking - the SLOT-CONFLICT ENGINE works in two layers:
+ * 1. Application checks: the doctor exists; the slot belongs to that doctor and is active; the
+ *    chosen date falls on the slot's weekday; the date is not in the past.
+ * 2. Database guarantee: a UNIQUE index on (doctor, slot, date) for active appointments
+ *    (models/Appointment.ts). If two patients book the same slot at the same moment, MongoDB
+ *    accepts only the first; the second fails with error code 11000, which is answered with
+ *    409 "That slot is already booked". This is safe even under simultaneous requests.
+ * On success the appointment is saved as "Requested" and the doctor is notified.
+ */
 // POST /api/appointments  -> patient books an appointment (SLOT-CONFLICT ENGINE)
 // ---------------------------------------------------------------------------
 router.post(
@@ -98,6 +141,8 @@ router.post(
         appointment: appt._id,
       });
 
+      publish(["appointments", "patients"], { users: [req.user!.id, doctor.user], roles: ["admin"] });
+
       const populated = await loadPopulated(appt._id.toString());
       res.status(201).json(populated);
     } catch (err) {
@@ -123,6 +168,10 @@ router.get(
   })
 );
 
+/**
+ * The doctor is identified from the login token (resolveDoctorByUser), so doctors only ever see
+ * their own appointments.
+ */
 // GET /api/appointments/doctor -> the logged-in doctor's appointments
 router.get(
   "/doctor",
@@ -160,6 +209,10 @@ router.get(
   })
 );
 
+/**
+ * Access check: allowed for the admin, the appointment's patient, or the appointment's doctor;
+ * everyone else gets 403.
+ */
 // GET /api/appointments/:id -> owner patient, the doctor, or admin
 router.get(
   "/:id",
@@ -183,6 +236,15 @@ router.get(
 );
 
 // ---------------------------------------------------------------------------
+/**
+ * Status change rules:
+ * - patients may only CANCEL their own appointments,
+ * - doctors may change only their OWN appointments,
+ * - Completed and Cancelled are final - they cannot change again.
+ * Effects: cancelling sets active = false, which frees the slot for re-booking (the unique
+ * index only covers active appointments); completing creates the bill (once) with the doctor's
+ * consultation fee; the other party receives a notification; browsers refresh live.
+ */
 // PATCH /api/appointments/:id/status -> move through the lifecycle
 //   Requested -> Confirmed -> Completed | Cancelled
 // ---------------------------------------------------------------------------
@@ -275,6 +337,11 @@ router.patch(
         });
       }
     }
+
+    publish(status === "Completed" ? ["appointments", "bills", "patients"] : ["appointments", "patients"], {
+      users: [appt.patient, doctor?.user],
+      roles: ["admin"],
+    });
 
     const populated = await loadPopulated(appt._id.toString());
     res.json(populated);

@@ -1,3 +1,15 @@
+/**
+ * pages/doctor/DoctorAppointments.tsx - APPOINTMENTS page of the DOCTOR portal.
+ *
+ * The doctor sees only their own appointments and moves each one through its lifecycle:
+ *   Requested --Confirm--> Confirmed --Complete--> Completed
+ *   Requested / Confirmed --Cancel--> Cancelled
+ * When a visit is completed the server automatically creates the bill; the doctor can then
+ * add or edit the prescription ("Add Rx" / "Edit Rx"). Every status change notifies the
+ * patient.
+ * Status filter chips at the top show how many appointments are in each status.
+ */
+
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import {
@@ -18,7 +30,9 @@ import { Modal } from "../../components/ui/Modal";
 import { useConfirm } from "../../components/ui/ConfirmDialog";
 import { StatusBadge } from "../../components/StatusBadge";
 import { formatDate } from "../../lib/format";
+import { useLive } from "../../context/RealtimeContext";
 
+/** Filter chips; "All" shows every appointment. */
 const FILTERS: (AppointmentStatus | "All")[] = [
   "All",
   "Requested",
@@ -27,6 +41,10 @@ const FILTERS: (AppointmentStatus | "All")[] = [
   "Cancelled",
 ];
 
+/**
+ * Page component. `prescribing` is the appointment whose prescription form is open (null =
+ * closed).
+ */
 export default function DoctorAppointments() {
   const confirm = useConfirm();
   const [appts, setAppts] = useState<Appointment[]>([]);
@@ -34,6 +52,13 @@ export default function DoctorAppointments() {
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>("All");
   const [prescribing, setPrescribing] = useState<Appointment | null>(null);
 
+  // New bookings and cancellations by patients appear instantly.
+  useLive(["appointments", "prescriptions", "bills"], load);
+
+  /**
+   * Fetches the logged-in doctor's appointments (the server finds the doctor from the login
+   * token).
+   */
   async function load() {
     try {
       const res = await api.get<Appointment[]>("/appointments/doctor");
@@ -49,6 +74,10 @@ export default function DoctorAppointments() {
     load();
   }, []);
 
+  /**
+   * Changes an appointment's status. If `ask` is given (Complete / Cancel), a confirmation
+   * dialog is shown first; cancelling uses a red "danger" button.
+   */
   async function setStatus(id: string, status: AppointmentStatus, ask?: string) {
     if (ask) {
       const ok = await confirm({
@@ -67,11 +96,13 @@ export default function DoctorAppointments() {
     }
   }
 
+  // Number of appointments per status, shown in each filter chip.
   const counts = FILTERS.reduce((acc, f) => {
     acc[f] = f === "All" ? appts.length : appts.filter((a) => a.status === f).length;
     return acc;
   }, {} as Record<string, number>);
 
+  // Appointments that match the selected filter.
   const visible = filter === "All" ? appts : appts.filter((a) => a.status === filter);
 
   if (loading) return <SkeletonList rows={4} />;
@@ -129,6 +160,10 @@ export default function DoctorAppointments() {
                     <CalendarDays size={14} /> {formatDate(a.date)}
                     <span className="text-slate-300">·</span>
                     <Clock size={14} /> {a.slot?.startTime}–{a.slot?.endTime}
+                    {/*
+                      Patient's phone is shown so the doctor can contact them; <>...</> is a
+                      Fragment (groups elements without an extra wrapper).
+                    */}
                     {a.patient?.phone && (
                       <>
                         <span className="text-slate-300">·</span>
@@ -140,6 +175,7 @@ export default function DoctorAppointments() {
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
+                {/* Action buttons depend on the status: only valid next steps are offered. */}
                 {a.status === "Requested" && (
                   <button className="btn-primary btn-sm" onClick={() => setStatus(a._id, "Confirmed")}>
                     <CheckCircle2 size={14} /> Confirm
@@ -161,6 +197,7 @@ export default function DoctorAppointments() {
                     </button>
                   </>
                 )}
+                {/* A prescription can be written only after the visit is completed. */}
                 {a.status === "Completed" && (
                   <button className="btn-outline btn-sm" onClick={() => setPrescribing(a)}>
                     <FileText size={14} /> {a.prescription ? "Edit Rx" : "Add Rx"}
@@ -192,6 +229,10 @@ export default function DoctorAppointments() {
   );
 }
 
+/**
+ * Prescription form inside the pop-up. If a prescription already exists, its text is pre-filled
+ * (edit mode). Saving uses the same endpoint for create and update (the server "upserts").
+ */
 function PrescriptionForm({
   appointment,
   onDone,

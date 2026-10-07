@@ -1,3 +1,11 @@
+/**
+ * components/NotificationBell.tsx - the bell icon in the portal header.
+ *
+ * - Shows a pulsing red dot when there are unread notifications.
+ * - Clicking it opens a dropdown list and marks everything as read on the server.
+ * - Updates instantly through the live connection (useLive) with a 60-second poll as backup.
+ */
+
 import { useEffect, useRef, useState } from "react";
 import {
   Bell,
@@ -11,7 +19,9 @@ import type { LucideIcon } from "lucide-react";
 import { api } from "../api/client";
 import type { AppNotification, NotificationType } from "../api/types";
 import { formatDateTime } from "../lib/format";
+import { useLive } from "../context/RealtimeContext";
 
+/** Icon and colour for each notification type. */
 const ICONS: Record<NotificationType, { icon: LucideIcon; tone: string }> = {
   request: { icon: CalendarPlus, tone: "bg-amber-50 text-amber-600" },
   confirmed: { icon: CalendarCheck, tone: "bg-blue-50 text-blue-600" },
@@ -26,6 +36,10 @@ export function NotificationBell() {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
+  /**
+   * Fetches the latest notifications and the unread count. Errors are ignored so a network
+   * problem never breaks the header.
+   */
   async function load() {
     try {
       const res = await api.get<{ items: AppNotification[]; unreadCount: number }>(
@@ -38,13 +52,17 @@ export function NotificationBell() {
     }
   }
 
-  // Initial load + poll every 25s for new notifications.
+  // Initial load, instant updates over the live connection, and a slow poll as
+  // a fallback (it also refreshes the time-based "today/tomorrow" reminders).
   useEffect(() => {
     load();
-    const t = setInterval(load, 25000);
+    const t = setInterval(load, 60000);
     return () => clearInterval(t);
   }, []);
+  useLive(["notifications", "appointments"], load);
 
+  // `ref.current.contains(target)` is false when the click happened outside the bell and its
+  // dropdown.
   // Close on outside click
   useEffect(() => {
     function onClick(e: MouseEvent) {
@@ -54,6 +72,10 @@ export function NotificationBell() {
     return () => document.removeEventListener("mousedown", onClick);
   }, []);
 
+  /**
+   * Opens/closes the dropdown. When opening with unread items, tells the server to mark all as
+   * read.
+   */
   async function toggle() {
     const next = !open;
     setOpen(next);
@@ -76,6 +98,10 @@ export function NotificationBell() {
         aria-label="Notifications"
       >
         <Bell size={19} />
+        {/*
+          Two red dots on top of each other: a solid one, and one with `animate-ping` that
+          keeps expanding and fading (a pulse effect).
+        */}
         {unread > 0 && (
           <>
             <span className="absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white" />
@@ -101,6 +127,8 @@ export function NotificationBell() {
               </div>
             ) : (
               items.map((n) => {
+                // Pick the icon for this type; fall back to the reminder style for unknown
+                // types.
                 const cfg = ICONS[n.type] ?? ICONS.reminder;
                 return (
                   <div
@@ -115,6 +143,10 @@ export function NotificationBell() {
                     <div className="min-w-0">
                       <p className="text-sm font-semibold text-slate-800">{n.title}</p>
                       <p className="text-xs text-slate-500">{n.message}</p>
+                      {/*
+                        Reminders are generated on the fly and have no real creation time,
+                        so the time is hidden for them.
+                      */}
                       {!n.reminder && (
                         <p className="mt-0.5 text-[11px] text-slate-400">
                           {formatDateTime(n.createdAt)}

@@ -1,3 +1,10 @@
+/**
+ * pages/Notices.tsx - NOTICES & ANNOUNCEMENTS page (shared by patients and doctors).
+ *
+ * Shows the notices posted by the admin, newest first. The list updates live when the admin
+ * posts or deletes a notice (useLive).
+ */
+
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { Megaphone } from "lucide-react";
@@ -6,18 +13,31 @@ import type { Announcement } from "../api/types";
 import { SkeletonList } from "../components/ui/Skeleton";
 import { EmptyState } from "../components/ui/EmptyState";
 import { formatDateTime } from "../lib/format";
+import { useLive } from "../context/RealtimeContext";
 
+/** Page component. `loading` shows skeleton placeholders until the first response arrives. */
 export default function Notices() {
   const [items, setItems] = useState<Announcement[]>([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    api
+  /**
+   * Fetches all notices. Returns the Promise so it can also be used by useLive for automatic
+   * refreshes. Errors are shown as a red toast.
+   */
+  function load() {
+    return api
       .get<Announcement[]>("/announcements")
       .then((res) => setItems(res.data))
       .catch((err) => toast.error(apiError(err)))
       .finally(() => setLoading(false));
+  }
+
+  // Load once when the page opens (empty dependency array).
+  useEffect(() => {
+    load();
   }, []);
+  // Reload automatically when the server reports a notice change.
+  useLive(["announcements"], load);
 
   if (loading) return <SkeletonList rows={3} />;
 
@@ -28,6 +48,7 @@ export default function Notices() {
         <p className="text-sm text-slate-500">Latest updates from the clinic.</p>
       </div>
 
+      {/* Empty message when there are no notices, otherwise the list. */}
       {items.length === 0 ? (
         <EmptyState icon={Megaphone} title="No announcements" message="Check back later for clinic updates." />
       ) : (
@@ -36,6 +57,8 @@ export default function Notices() {
             <div
               key={a._id}
               className="card card-hover"
+              // Staggered entrance: each card starts its slide-up animation 40 ms after the
+              // previous one.
               style={{ animation: "var(--animate-slide-up)", animationDelay: `${i * 40}ms` }}
             >
               <div className="flex items-start gap-3">

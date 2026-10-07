@@ -1,9 +1,21 @@
+/**
+ * components/ChatBot.tsx - "Poly", the floating AI CHAT ASSISTANT.
+ *
+ * - A mascot button in the bottom-right corner opens/closes a chat panel.
+ * - The greeting and suggested questions depend on the user's role (guest, patient, doctor,
+ *   admin).
+ * - Messages are sent to the backend (POST /ai/chat). The backend adds clinic information and
+ *   calls Google Gemini, then returns the reply. The Gemini API key never reaches the browser.
+ * - The conversation lives only in this component's state; it is not saved anywhere.
+ */
+
 import { useEffect, useRef, useState } from "react";
 import { X, Send } from "lucide-react";
 import { api, apiError } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import type { Role } from "../api/types";
 
+/** One chat message: written by the user or by the assistant. */
 interface Msg {
   role: "user" | "assistant";
   content: string;
@@ -13,6 +25,7 @@ interface Msg {
 // h-16/w-16 = 64px, h-20/w-20 = 80px, h-24/w-24 = 96px.
 const POLY_LAUNCHER_SIZE = "h-14 w-14 sm:h-16 sm:w-16";
 
+/** First message shown when the chat opens, different for each role. */
 const GREETING: Record<string, string> = {
   guest: "Hi! I'm **Poly** 👋 your Polyclinic assistant. Ask me about our doctors, specialities, timings or how to book an appointment.",
   patient: "Hi! I'm **Poly** 👋 I can help you book or cancel appointments, understand your bills, prescriptions and more.",
@@ -20,6 +33,7 @@ const GREETING: Record<string, string> = {
   admin: "Hello! I'm **Poly** 👋 I can help you manage doctors, appointments, announcements and the dashboard.",
 };
 
+/** Suggested questions shown as clickable buttons before the first message. */
 const QUICK: Record<string, string[]> = {
   guest: ["What specialities do you offer?", "How do I book an appointment?", "What are your timings?", "Where are you located?"],
   patient: ["How do I book an appointment?", "When do I pay my bill?", "How do I cancel?", "Where are my prescriptions?"],
@@ -27,6 +41,9 @@ const QUICK: Record<string, string[]> = {
   admin: ["How do I add a doctor?", "How do I post an announcement?", "What's on the dashboard?"],
 };
 
+// SECURITY: the text is HTML-escaped FIRST (& < > become &amp; &lt; &gt;), so any HTML or
+// script inside an AI reply is shown as plain text and can never run (prevents XSS attacks).
+// Only then are **bold** and list bullets converted.
 // Minimal + safe markdown: escape HTML, then **bold** and line breaks.
 function formatHtml(text: string): string {
   const esc = text
@@ -38,6 +55,7 @@ function formatHtml(text: string): string {
     .replace(/^\s*[-*]\s+/gm, "• ");
 }
 
+/** The chat widget. Visitors who are not logged in are treated as the "guest" role. */
 export function ChatBot() {
   const { user } = useAuth();
   const role: Role | "guest" = user?.role ?? "guest";
@@ -46,12 +64,19 @@ export function ChatBot() {
   const [messages, setMessages] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  // Reference to the message list, used to scroll to the newest message.
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    // Auto-scroll to the bottom whenever a message arrives, the typing dots appear, or the
+    // panel opens.
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
   }, [messages, busy, open]);
 
+  /**
+   * Sends a message: shows it immediately, clears the input, shows the typing dots while
+   * waiting, then appends the AI reply (or the error text if the request failed).
+   */
   async function send(text: string) {
     const content = text.trim();
     if (!content || busy) return;
@@ -60,6 +85,8 @@ export function ChatBot() {
     setInput("");
     setBusy(true);
     try {
+      // Only the last 12 messages are sent, to keep each request small and within the backend's
+      // limits.
       // send only the recent turns
       const res = await api.post<{ reply: string }>("/ai/chat", {
         messages: next.slice(-12),
@@ -74,6 +101,7 @@ export function ChatBot() {
 
   return (
     <>
+      {/* Closed: shows the Poly mascot image. Open: becomes a round X button. */}
       {/* Floating button */}
       <button
         onClick={() => setOpen((v) => !v)}
@@ -92,6 +120,11 @@ export function ChatBot() {
         )}
       </button>
 
+      {/*
+        Chat window. On phones it spans the screen width; from sm: it becomes a fixed-width
+        box in the corner. h-[min(70vh,560px)] = 70% of the screen height but never taller
+        than 560px.
+      */}
       {/* Panel */}
       {open && (
         <div
@@ -123,6 +156,7 @@ export function ChatBot() {
             {/* Greeting */}
             <Bubble role="assistant" html={formatHtml(GREETING[role])} />
 
+            {/* Suggested questions are shown only before the conversation starts. */}
             {messages.length === 0 && (
               <div className="space-y-2">
                 <p className="text-center text-xs text-slate-400">Try asking…</p>
@@ -142,6 +176,10 @@ export function ChatBot() {
               <Bubble key={i} role={m.role} html={formatHtml(m.content)} />
             ))}
 
+            {/*
+              "Typing" indicator: three bouncing dots; different animation delays make them
+              bounce one after another.
+            */}
             {busy && (
               <div className="flex items-center gap-1.5 px-1">
                 <span className="h-2 w-2 animate-bounce rounded-full bg-brand-400 [animation-delay:-0.3s]" />
@@ -151,6 +189,10 @@ export function ChatBot() {
             )}
           </div>
 
+          {/*
+            e.preventDefault() stops the browser from reloading the page when the form is
+            submitted.
+          */}
           {/* Input */}
           <form
             onSubmit={(e) => {
@@ -176,6 +218,11 @@ export function ChatBot() {
   );
 }
 
+/**
+ * One message bubble: user messages on the right in the brand colour, assistant messages on the
+ * left in white. dangerouslySetInnerHTML is safe here because formatHtml() has already escaped
+ * the text.
+ */
 function Bubble({ role, html }: { role: "user" | "assistant"; html: string }) {
   const isUser = role === "user";
   return (

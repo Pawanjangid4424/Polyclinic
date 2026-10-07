@@ -1,11 +1,28 @@
+/**
+ * lib/themes.ts - COLOUR THEMES for the patient and doctor portals.
+ *
+ * How it works: the whole design uses Tailwind "brand" colours (bg-brand-600,
+ * text-brand-700...).
+ * These colours are CSS variables (--color-brand-50 ... --color-brand-900, defined in
+ * index.css).
+ * Changing those variables on the portal's container instantly recolours every element inside
+ * it, without changing any component. The public website does not use the .portal-theme
+ * container, so it always keeps the default green.
+ */
+
 // Portal-only theming: Tailwind brand utilities inherit these custom properties
 // from the nearest .portal-theme container, leaving the public website untouched.
+/**
+ * One theme: its display name, a sample colour for the picker and 10 shades from lightest (50)
+ * to darkest (900).
+ */
 export interface Theme {
   name: string;
   swatch: string; // representative color for the picker
   scale: string[]; // 50,100,...,900
 }
 
+/** The six available themes. Emerald is the default. */
 export const THEMES: Theme[] = [
   {
     name: "Emerald",
@@ -39,9 +56,15 @@ export const THEMES: Theme[] = [
   },
 ];
 
+/** Tailwind shade numbers; STEPS[i] matches theme.scale[i]. */
 const STEPS = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900];
+/** localStorage key that remembers the chosen theme between visits. */
 const KEY = "polyclinic_theme";
 
+/**
+ * Applies a theme: writes each shade into the --color-brand-* CSS variables of the portal
+ * container and saves the choice. Falls back to the first theme if the name is unknown.
+ */
 export function applyTheme(name: string, target?: HTMLElement | null) {
   const theme = THEMES.find((t) => t.name === name) ?? THEMES[0];
   const root = target ?? document.querySelector<HTMLElement>(".portal-theme");
@@ -52,6 +75,7 @@ export function applyTheme(name: string, target?: HTMLElement | null) {
   localStorage.setItem(KEY, theme.name);
 }
 
+/** Returns the saved theme name, or "Emerald" if the user never picked one. */
 export function getTheme(): string {
   return localStorage.getItem(KEY) ?? "Emerald";
 }

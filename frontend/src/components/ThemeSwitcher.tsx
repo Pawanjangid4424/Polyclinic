@@ -1,3 +1,9 @@
+/**
+ * components/ThemeSwitcher.tsx - palette button in the portal header that lets patients
+ * and doctors choose a colour theme. The actual recolouring is done by applyTheme() in
+ * lib/themes.ts.
+ */
+
 import { useEffect, useRef, useState } from "react";
 import { Palette, Check } from "lucide-react";
 import { THEMES, applyTheme, getTheme } from "../lib/themes";
@@ -7,6 +13,8 @@ export function ThemeSwitcher() {
   const [active, setActive] = useState(getTheme());
   const ref = useRef<HTMLDivElement>(null);
 
+  // Close the popup when the user clicks anywhere outside it. `ref` points to this component's
+  // wrapper element.
   useEffect(() => {
     function onClick(e: MouseEvent) {
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
@@ -15,6 +23,7 @@ export function ThemeSwitcher() {
     return () => document.removeEventListener("mousedown", onClick);
   }, []);
 
+  /** Applies the chosen theme and remembers it as active (to show the check mark). */
   function pick(name: string) {
     applyTheme(name);
     setActive(name);
@@ -51,6 +60,8 @@ export function ThemeSwitcher() {
                   className="grid h-10 w-10 place-items-center rounded-full ring-2 ring-offset-2 transition"
                   style={{
                     backgroundColor: t.swatch,
+                    // The selected theme gets a coloured ring: Tailwind's ring colour is the
+                    // CSS variable --tw-ring-color.
                     // @ts-expect-error css var
                     "--tw-ring-color": active === t.name ? t.swatch : "transparent",
                   }}

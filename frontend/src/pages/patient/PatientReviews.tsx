@@ -1,3 +1,11 @@
+/**
+ * pages/patient/PatientReviews.tsx - PATIENT CORNER: write a review and read other reviews.
+ *
+ * The form sends a star rating (1-5), an optional department and a comment to POST /reviews.
+ * The patient's name is taken from their account on the server, so it cannot be faked.
+ * All reviews are listed below the form and update live.
+ */
+
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { Quote, Star } from "lucide-react";
@@ -7,7 +15,9 @@ import { SkeletonList } from "../../components/ui/Skeleton";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { Stars, StarInput } from "../../components/ui/Stars";
 import { formatDateTime } from "../../lib/format";
+import { useLive } from "../../context/RealtimeContext";
 
+/** Page component. Form fields are controlled inputs: each value lives in React state. */
 export default function PatientReviews() {
   const [reviews, setReviews] = useState<Review[]>([]);
   const [loading, setLoading] = useState(true);
@@ -16,6 +26,11 @@ export default function PatientReviews() {
   const [treatmentFor, setTreatmentFor] = useState("");
   const [busy, setBusy] = useState(false);
 
+  // Reload when anyone posts a new review. (`load` can be used here before its line because
+  // function declarations are hoisted.)
+  useLive(["reviews"], load);
+
+  /** Fetches all reviews, newest first. */
   async function load() {
     try {
       const res = await api.get<Review[]>("/reviews");
@@ -31,6 +46,10 @@ export default function PatientReviews() {
     load();
   }, []);
 
+  /**
+   * Validates the comment (at least 5 characters, the backend checks again), posts the review,
+   * shows a thank-you toast, resets the form and reloads the list.
+   */
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (comment.trim().length < 5) {
@@ -39,6 +58,7 @@ export default function PatientReviews() {
     }
     setBusy(true);
     try {
+      // Empty department is sent as undefined so the optional field is simply left out.
       await api.post("/reviews", { rating, comment, treatmentFor: treatmentFor || undefined });
       toast.success("Thank you for your feedback!");
       setComment("");
@@ -92,6 +112,7 @@ export default function PatientReviews() {
         </button>
       </form>
 
+      {/* Three states: loading skeleton -> empty message -> list of review cards. */}
       {loading ? (
         <SkeletonList rows={3} />
       ) : reviews.length === 0 ? (
@@ -107,6 +128,7 @@ export default function PatientReviews() {
               <div className="flex items-start justify-between">
                 <div className="flex items-center gap-3">
                   <span className="grid h-10 w-10 place-items-center rounded-full bg-gradient-to-br from-brand-400 to-brand-600 font-bold text-white">
+                    {/* Round avatar with the first letter of the reviewer's name. */}
                     {r.name.charAt(0)}
                   </span>
                   <div>

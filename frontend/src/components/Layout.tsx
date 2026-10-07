@@ -1,3 +1,18 @@
+/**
+ * components/Layout.tsx - the PORTAL FRAME shared by the patient, doctor and admin portals.
+ *
+ * It draws:
+ * - a left SIDEBAR with the menu tabs for the user's role, the user's name and a Logout button
+ *   (always visible on large screens; on phones it becomes a slide-in drawer opened by the
+ *   menu button),
+ * - a sticky TOP BAR with the Live indicator, theme picker, notification bell and role badge,
+ * - the MAIN area where the current page appears through React Router's <Outlet />,
+ * - the floating Poly chatbot.
+ *
+ * Responsive design: Tailwind prefixes such as `lg:` apply a class only on large screens
+ * (1024px+), `sm:` from 640px. So `hidden lg:flex` means "hidden on phones, flex on desktop".
+ */
+
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useNavigate, useLocation } from "react-router-dom";
 import {
@@ -26,7 +41,12 @@ import { ChatBot } from "./ChatBot";
 import { useNavBadges } from "../hooks/useNavBadges";
 import type { Role } from "../api/types";
 import { applyTheme, getTheme } from "../lib/themes";
+import { useRealtimeConnected } from "../context/RealtimeContext";
 
+/**
+ * One sidebar menu item. `end: true` means the link is active only on that exact URL (so /admin
+ * is not highlighted on /admin/doctors).
+ */
 interface Tab {
   to: string;
   label: string;
@@ -34,6 +54,7 @@ interface Tab {
   end?: boolean;
 }
 
+/** Menu items for each role. The sidebar only shows the tabs of the logged-in user's role. */
 const TABS: Record<Role, Tab[]> = {
   patient: [
     { to: "/patient/home", label: "Home", icon: Home },
@@ -60,17 +81,23 @@ const TABS: Record<Role, Tab[]> = {
   ],
 };
 
+/** Subtitle shown under the logo for each role. */
 const ROLE_LABEL: Record<Role, string> = {
   patient: "Patient Portal",
   doctor: "Doctor Portal",
   admin: "Admin Console",
 };
 
+/** The layout component. Rendered once for all portal pages (see App.tsx). */
 export function Layout() {
   const { user, logout } = useAuth();
+  // true while the live-update connection is open; drives the Live/Offline badge.
+  const live = useRealtimeConnected();
   const navigate = useNavigate();
   const location = useLocation();
+  // Whether the mobile sidebar drawer is open.
   const [mobileOpen, setMobileOpen] = useState(false);
+  // Red "new activity" dots for sidebar tabs (see hooks/useNavBadges.ts).
   const { badges, markSeen } = useNavBadges((user?.role ?? "patient") as Role);
 
   // Clear a tab's red dot when the user navigates to it.
@@ -78,20 +105,27 @@ export function Layout() {
     markSeen(location.pathname);
   }, [location.pathname, markSeen]);
 
+  // Colour themes are offered to patients and doctors only; the admin console always uses the
+  // default colours.
   const portalThemeEnabled = user?.role === "patient" || user?.role === "doctor";
 
   useEffect(() => {
+    // Re-apply the user's saved theme when the portal opens.
     if (portalThemeEnabled) applyTheme(getTheme());
   }, [portalThemeEnabled, user?.role]);
 
+  // Safety check: ProtectedRoute already ensures a user exists before Layout is shown.
   if (!user) return null;
   const tabs = TABS[user.role];
 
+  /** Logs out and returns to the login page. */
   function handleLogout() {
     logout();
     navigate("/login");
   }
 
+  // Avatar initials, e.g. "Dr. Arjun Mehta" -> "AM": remove the "Dr." prefix, take the first
+  // letter of the first two words.
   const initials = user.name
     .replace(/^Dr\.?\s*/, "")
     .split(" ")
@@ -100,6 +134,8 @@ export function Layout() {
     .join("")
     .toUpperCase();
 
+  // Sidebar content is stored in a variable so the SAME markup is reused in the desktop sidebar
+  // and in the mobile drawer.
   const SidebarInner = (
     <>
       <Link to="/" className="flex items-center gap-2.5 px-5 py-5">
@@ -112,6 +148,10 @@ export function Layout() {
         </div>
       </Link>
 
+      {/*
+        Menu links. NavLink knows whether its URL is the current page (isActive) and is
+        styled accordingly.
+      */}
       <nav className="flex-1 space-y-1 overflow-y-auto px-3 pb-3">
         {tabs.map((t) => (
           <NavLink
@@ -122,6 +162,8 @@ export function Layout() {
               setMobileOpen(false);
               markSeen(t.to);
             }}
+            // Active tab: light brand background and darker brand text; inactive tabs: grey
+            // with a hover effect.
             className={({ isActive }) =>
               `group flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-all ${
                 isActive
@@ -137,6 +179,10 @@ export function Layout() {
                   className={isActive ? "text-brand-600" : "text-slate-400 group-hover:text-slate-600"}
                 />
                 {t.label}
+                {/*
+                  Red pulsing dot when this tab has new activity (animate-ping creates the
+                  pulse).
+                */}
                 {badges.has(t.to) && (
                   <span className="relative ml-auto flex h-2.5 w-2.5">
                     <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-75" />
@@ -149,6 +195,7 @@ export function Layout() {
         ))}
       </nav>
 
+      {/* Bottom of the sidebar: user avatar, name, email and the Logout button. */}
       <div className="border-t border-slate-100 p-3">
         <div className="flex items-center gap-3 rounded-xl px-2 py-2">
           <span className="grid h-9 w-9 place-items-center rounded-full bg-gradient-to-br from-brand-400 to-brand-600 text-sm font-bold text-white">
@@ -170,12 +217,18 @@ export function Layout() {
   );
 
   return (
+    // The `portal-theme` class marks the area where the theme colours apply (see
+    // lib/themes.ts).
     <div className={`${portalThemeEnabled ? "portal-theme" : ""} min-h-screen min-w-0 bg-slate-50`}>
       {/* Desktop sidebar */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-slate-200 bg-white lg:flex">
         {SidebarInner}
       </aside>
 
+      {/*
+        On phones the sidebar slides in over a blurred dark background; tapping the
+        background closes it.
+      */}
       {/* Mobile drawer */}
       {mobileOpen && (
         <div className="fixed inset-0 z-40 lg:hidden">
@@ -193,8 +246,13 @@ export function Layout() {
         </div>
       )}
 
+      {/* lg:pl-64 leaves space on the left for the fixed 16rem (256px) desktop sidebar. */}
       {/* Main column */}
       <div className="min-w-0 lg:pl-64">
+        {/*
+          sticky top-0 keeps the bar visible while scrolling; bg-white/80 with backdrop-blur
+          gives a frosted-glass look.
+        */}
         {/* Top bar (mobile shows menu button) */}
         <header className="sticky top-0 z-20 flex items-center justify-between gap-2 border-b border-slate-200 bg-white/80 px-3 py-3 backdrop-blur sm:px-4 lg:px-8">
           <button
@@ -216,6 +274,17 @@ export function Layout() {
             <span className="truncate font-bold text-slate-800 max-[380px]:hidden">Polyclinic</span>
           </div>
           <div className="flex items-center gap-1.5">
+            <span
+              className={`badge hidden ring-1 sm:inline-flex ${live ? "bg-emerald-50 text-emerald-700 ring-emerald-100" : "bg-slate-50 text-slate-400 ring-slate-200"}`}
+              title={live ? "Live updates are on" : "Reconnecting to live updates…"}
+            >
+              <span className={`h-1.5 w-1.5 rounded-full ${live ? "animate-pulse bg-emerald-500" : "bg-slate-300"}`} />
+              {/*
+                Live badge: green pulsing dot when real-time updates are connected, grey
+                "Offline" while reconnecting.
+              */}
+              {live ? "Live" : "Offline"}
+            </span>
             {portalThemeEnabled && <ThemeSwitcher />}
             <NotificationBell />
             <span className="badge hidden bg-brand-50 text-brand-700 ring-1 ring-brand-100 capitalize sm:inline-flex">
@@ -224,6 +293,10 @@ export function Layout() {
           </div>
         </header>
 
+        {/*
+          Page area. key={user.role} forces a fresh render if the role changes; <Outlet />
+          is where React Router places the current page.
+        */}
         <main className="mx-auto w-full min-w-0 max-w-6xl px-3 py-4 sm:px-4 sm:py-6 lg:px-8" key={user.role}>
           <div style={{ animation: "var(--animate-fade-in)" }}>
             <Outlet />
@@ -231,6 +304,7 @@ export function Layout() {
         </main>
       </div>
 
+      {/* Floating AI assistant, available on every portal page. */}
       <ChatBot />
     </div>
   );

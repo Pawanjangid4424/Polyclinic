@@ -1,3 +1,15 @@
+/**
+ * components/ui/Modal.tsx - generic POP-UP WINDOW (modal dialog) used across the app
+ * for forms like "Add doctor" or "Write prescription".
+ *
+ * Features:
+ * - closes with the Escape key, the X button, or a click on the dark background
+ * - clicks inside the box do not close it (e.stopPropagation stops the click reaching the
+ *   background)
+ * - page scrolling is disabled while the modal is open
+ * - three widths (sm / md / lg); long content scrolls inside the box
+ */
+
 import { useEffect } from "react";
 import { X } from "lucide-react";
 
@@ -10,6 +22,7 @@ interface ModalProps {
   size?: "sm" | "md" | "lg";
 }
 
+/** Maximum width of the box for each size option. */
 const SIZES = {
   sm: "max-w-sm",
   md: "max-w-lg",
@@ -24,6 +37,8 @@ export function Modal({
   children,
   size = "md",
 }: ModalProps) {
+  // While open: listen for the Escape key and lock page scrolling. The returned cleanup
+  // function undoes both when the modal closes.
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -35,10 +50,13 @@ export function Modal({
     };
   }, [open, onClose]);
 
+  // Render nothing when closed.
   if (!open) return null;
 
   return (
     <div
+      // Dark semi-transparent overlay (bg-slate-900/50) covering the screen below the top bar;
+      // z-[100] keeps it above everything.
       className="fixed inset-x-0 bottom-0 top-[72px] z-[100] flex items-start justify-center bg-slate-900/50 p-3 sm:p-4"
       style={{ animation: "var(--animate-fade-in)" }}
       onClick={onClose}
@@ -48,6 +66,7 @@ export function Modal({
         style={{ animation: "var(--animate-scale-in)" }}
         onClick={(e) => e.stopPropagation()}
       >
+        {/* No header: show a floating round close button in the corner instead. */}
         {!title && !subtitle && (
           <button
             onClick={onClose}
@@ -57,6 +76,7 @@ export function Modal({
             <X size={19} />
           </button>
         )}
+        {/* Header with title, subtitle and close button. */}
         {(title || subtitle) && (
           <div className="flex shrink-0 items-start justify-between border-b border-slate-100 px-4 py-3 sm:px-6 sm:py-4">
             <div>
@@ -76,6 +96,7 @@ export function Modal({
             </button>
           </div>
         )}
+        {/* Body: scrolls on its own when the content is taller than the box. */}
         <div className="overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">{children}</div>
       </div>
     </div>

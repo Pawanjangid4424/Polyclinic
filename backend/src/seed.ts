@@ -1,3 +1,21 @@
+/**
+ * seed.ts - DEMO DATA for the database.
+ *
+ * Creates realistic sample data so every feature can be shown immediately:
+ * - 1 admin (email/password from SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD in .env),
+ * - 15 doctors - one per speciality - each with weekly morning slots (password Doctor@123),
+ * - 3 patients (password Patient@123),
+ * - 3 sample appointments (Requested, Confirmed, and Completed with a paid bill and a
+ *   prescription),
+ * - 2 announcements and 6 patient testimonials,
+ * - clinic locations, 15 more doctors and a rated visit history (seedClinics.ts).
+ *
+ * Two ways it runs:
+ * - automatically at server start, ONLY if the database is empty (server.ts),
+ * - manually with `npm run seed`, which DELETES all existing data and reseeds - do not run it
+ *   on a database with real data.
+ */
+
 import mongoose from "mongoose";
 import { connectDB, disconnectDB } from "./config/db";
 import { User } from "./models/User";
@@ -8,6 +26,8 @@ import { Bill } from "./models/Bill";
 import { Prescription } from "./models/Prescription";
 import { Announcement } from "./models/Announcement";
 import { Review } from "./models/Review";
+import { DoctorRating } from "./models/DoctorRating";
+import { seedClinicData } from "./seedClinics";
 import { hashPassword } from "./utils/password";
 import { env } from "./config/env";
 
@@ -44,9 +64,11 @@ export async function seedDatabase(force = false): Promise<SeedResult> {
       Prescription.deleteMany({}),
       Announcement.deleteMany({}),
       Review.deleteMany({}),
+      DoctorRating.deleteMany({}),
     ]);
   }
 
+  // Hash the demo passwords once and reuse the hashes (bcrypt hashing is deliberately slow).
   const pw = {
     admin: await hashPassword(env.SEED_ADMIN_PASSWORD),
     doctor: await hashPassword("Doctor@123"),
@@ -63,6 +85,7 @@ export async function seedDatabase(force = false): Promise<SeedResult> {
   });
 
   // --- Doctors (user + profile + slots) ---
+  // Demo doctors: `days` lists the weekdays they work (1 = Monday ... 6 = Saturday).
   const doctorSeeds = [
     {
       name: "Dr. Arjun Mehta",
@@ -250,6 +273,7 @@ export async function seedDatabase(force = false): Promise<SeedResult> {
       bio: ds.bio,
     });
     // Create morning slots for each working day.
+    // Every demo doctor gets four 30-minute morning slots on each working day.
     const times = [
       ["09:00", "09:30"],
       ["09:30", "10:00"],
@@ -273,6 +297,7 @@ export async function seedDatabase(force = false): Promise<SeedResult> {
   }
 
   // --- Patients ---
+  // Demo patients.
   const patientSeeds = [
     { name: "Rahul Verma", email: "rahul@example.com", phone: "9000000100" },
     { name: "Anjali Gupta", email: "anjali@example.com", phone: "9000000101" },
@@ -353,6 +378,7 @@ export async function seedDatabase(force = false): Promise<SeedResult> {
   });
 
   // --- Patient testimonials / reviews ---
+  // insertMany saves several documents in one database call.
   await Review.insertMany([
     {
       patient: patients[2]._id,
@@ -399,6 +425,9 @@ export async function seedDatabase(force = false): Promise<SeedResult> {
     },
   ]);
 
+  // --- Clinics, map pins, extra doctors and ratings for the doctor directory ---
+  await seedClinicData();
+
   return { created: true };
 }
 
@@ -411,6 +440,8 @@ if (require.main === module) {
       User.syncIndexes(),
       Appointment.syncIndexes(),
       Bill.syncIndexes(),
+      Doctor.syncIndexes(),
+      DoctorRating.syncIndexes(),
     ]);
     const result = await seedDatabase(true);
     console.log(result.created ? "✅ Database seeded." : "ℹ️ Nothing to seed.");

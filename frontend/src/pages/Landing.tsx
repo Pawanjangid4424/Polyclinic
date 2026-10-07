@@ -1,3 +1,22 @@
+/**
+ * pages/Landing.tsx - the PUBLIC WEBSITE (home page at "/"), visible without logging in.
+ *
+ * Sections, in order (each has an id so the navbar links can scroll to it):
+ *   #home            - hero image slider with "Book an Appointment"
+ *   #symptom-checker - AI Symptom Checker (works without an account)
+ *   #doctors         - "Find a Doctor" carousel with real doctors from the database
+ *   #specialities    - the clinic's specialities
+ *   #about           - about the clinic, image collage and a featured testimonial
+ *   (stats band)     - animated counters: doctors, patients, specialities, reviews
+ *   #patient-corner  - patient testimonials
+ *   #faq             - frequently asked questions
+ *   #contact         - footer with address, phone, email and opening hours
+ * plus the floating Poly chatbot.
+ *
+ * The data comes from public API endpoints (/public/doctors, /public/reviews, /public/stats)
+ * that do not need a login token.
+ */
+
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -32,6 +51,7 @@ import { SymptomChecker } from "../components/SymptomChecker";
 import { ChatBot } from "../components/ChatBot";
 import { WHO_WE_ARE_STRIP } from "../lib/landingImages";
 
+/** Navbar links; each href points to a section id on this page (in-page anchor links). */
 const NAV = [
   { label: "Home", href: "#home" },
   { label: "Symptom Checker", href: "#symptom-checker" },
@@ -42,6 +62,10 @@ const NAV = [
   { label: "Contact Us", href: "#contact" },
 ];
 
+/**
+ * Page component. If a user is already logged in, the navbar shows "My Portal" instead of
+ * "Login". `scrolled` makes the navbar more compact after the user scrolls.
+ */
 export default function Landing() {
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -53,6 +77,13 @@ export default function Landing() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
 
+  /**
+   * Loads the doctors for the carousel, with full error handling:
+   * - a 15-second timeout so the page never waits forever,
+   * - an AbortSignal so the request can be cancelled if the user leaves the page
+   *   (no state updates on an unmounted component),
+   * - an error message with a Retry button if it fails.
+   */
   const loadDoctors = useCallback(async (signal?: AbortSignal) => {
     setDoctorsLoading(true);
     setDoctorsError(null);
@@ -71,12 +102,15 @@ export default function Landing() {
     }
   }, []);
 
+  // Start loading doctors; abort the request if the page is closed before it finishes.
   useEffect(() => {
     const controller = new AbortController();
     void loadDoctors(controller.signal);
     return () => controller.abort();
   }, [loadDoctors]);
 
+  // Load reviews and stats together. Promise.allSettled (instead of Promise.all) means one
+  // failing request does not prevent the other from being shown.
   useEffect(() => {
     Promise.allSettled([
       api.get<Review[]>("/public/reviews"),
@@ -87,12 +121,20 @@ export default function Landing() {
     });
   }, []);
 
+  // Track scrolling: after 24px the navbar gets a border, a shadow and less padding.
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 24);
     window.addEventListener("scroll", onScroll);
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
+  /**
+   * Handles every "Book" button on the public site:
+   * - the chosen doctor (if any) is saved in sessionStorage so the booking page can open their
+   *   profile automatically - even after the visitor logs in first,
+   * - logged-in patient -> booking page; other logged-in users -> their own home;
+   * - visitor -> login page, passing the doctor id in the navigation state ("booking mode").
+   */
   function goBook(doctorId?: string) {
     // Remember the chosen doctor so the booking page can pre-open their profile
     // — even after the visitor signs in first.
@@ -104,6 +146,7 @@ export default function Landing() {
     else navigate("/login", { state: doctorId ? { bookingDoctorId: doctorId } : undefined });
   }
 
+  // Navbar link target: each role's portal home, or the login page for visitors.
   const portalHref = user
     ? user.role === "admin"
       ? "/admin"
@@ -114,6 +157,10 @@ export default function Landing() {
 
   return (
     <div className="public-site min-h-screen bg-white">
+      {/*
+        Fixed navbar: always visible at the top. The sliding underline under each link grows
+        from w-0 to full width on hover (group-hover).
+      */}
       {/* ===== Navbar ===== */}
       <header
         className={`fixed top-0 z-40 w-full bg-white transition-all duration-300 ${
@@ -169,6 +216,7 @@ export default function Landing() {
           </div>
         </div>
 
+        {/* Mobile menu: the same links stacked vertically; tapping a link closes the menu. */}
         {menuOpen && (
           <div className="border-t border-slate-100 bg-white px-4 py-3 lg:hidden">
             {NAV.map((n) => (
@@ -191,6 +239,10 @@ export default function Landing() {
       {/* ===== Hero slider ===== */}
       <HeroSlider onBook={goBook} />
 
+      {/*
+        scroll-mt-[52px] leaves space for the fixed navbar, so the section title is not
+        hidden under it after clicking a navbar link.
+      */}
       {/* ===== AI Symptom Checker ===== */}
       <section id="symptom-checker" className="relative isolate scroll-mt-[52px] overflow-hidden bg-white py-16 sm:py-20 lg:py-20">
         <div className="relative mx-auto grid max-w-7xl items-center gap-10 px-4 sm:px-6 lg:grid-cols-[0.78fr_1.22fr] lg:gap-10 lg:px-8">
@@ -219,6 +271,10 @@ export default function Landing() {
             </p>
           </div>
           <div className="min-w-0 lg:contents">
+            {/*
+              Clicking "Book" on a suggested doctor goes through goBook, like every other
+              Book button.
+            */}
             <SymptomChecker premium onBook={(id) => goBook(id)} />
           </div>
         </div>
@@ -232,6 +288,7 @@ export default function Landing() {
             <h2 className="mt-1.5 text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl lg:text-[2.5rem]">Find a Doctor</h2>
             <p className="mt-2 text-sm leading-6 text-slate-600 sm:text-base">Explore our panel of qualified specialists — slide through to discover more.</p>
           </div>
+          {/* Doctor carousel; receives the loading/error state and a retry function. */}
           <DoctorSlider
             doctors={doctors}
             loading={doctorsLoading}
@@ -296,6 +353,7 @@ export default function Landing() {
               ))}
             </div>
 
+            {/* Shows the newest review, if there is one. */}
             {/* Featured testimonial */}
             {reviews[0] && (
               <div className="mt-7 rounded-2xl border border-brand-100 bg-brand-50/60 p-5">
@@ -311,6 +369,7 @@ export default function Landing() {
         </div>
       </section>
 
+      {/* Counters use the live numbers from /public/stats (0 until they arrive). */}
       {/* ===== Who We Are / stats band with auto-sliding image ===== */}
       <section className="bg-slate-900 py-16 text-white lg:py-20">
         <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 lg:grid-cols-2 lg:px-8">
@@ -341,6 +400,7 @@ export default function Landing() {
             subtitle="Real experiences and reviews shared by our patients."
           />
           <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {/* Testimonials grid (1, 2 or 3 columns by screen width). */}
             {reviews.length === 0 && <p className="text-sm text-slate-500">No reviews yet.</p>}
             {reviews.map((r, i) => (
               <div
@@ -449,6 +509,9 @@ export default function Landing() {
               <a
                 href="#faq"
                 className="hover:text-brand-400"
+                // Custom smooth scroll for the FAQ link: prevent the default jump, update the
+                // URL hash without adding a history entry, then scroll smoothly to 52px above
+                // the section (the navbar height).
                 onClick={(event) => {
                   event.preventDefault();
                   const faqSection = document.getElementById("faq");
@@ -469,6 +532,10 @@ export default function Landing() {
   );
 }
 
+// How the count-up works: requestAnimationFrame calls `tick` on every screen
+// refresh (about 60 times per second) for 1.2 seconds. `p` is the progress from 0 to 1, and
+// 1 - (1 - p)^3 is an "ease-out" curve, so the number climbs fast at first and slows down near
+// the end. The cleanup cancels the animation if the component disappears.
 /** Animated count-up stat for the band. */
 function Stat({
   value,
@@ -507,6 +574,8 @@ function Stat({
   );
 }
 
+// Every 3 seconds the next image fades in (all images are stacked; only the current one has
+// opacity 1). The small bars at the bottom show which image is visible.
 /** Auto-rotating framed image window (crossfade). */
 function AutoImageWindow() {
   const [i, setI] = useState(0);
@@ -539,6 +608,10 @@ function AutoImageWindow() {
   );
 }
 
+/**
+ * Reusable section title: a small coloured "eyebrow" label, the main heading and an optional
+ * subtitle, centred or left-aligned.
+ */
 function SectionHeading({
   eyebrow,
   title,

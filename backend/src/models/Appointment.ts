@@ -1,3 +1,16 @@
+/**
+ * models/Appointment.ts - the APPOINTMENTS collection (the core of the system).
+ *
+ * An appointment links a patient (User), a doctor (Doctor) and a slot (Slot) on a calendar
+ * date.
+ * Its status moves Requested -> Confirmed -> Completed (or Cancelled). A completed appointment
+ * can have exactly one Bill and one Prescription.
+ * Each model file has three parts:
+ * 1. an interface (TypeScript type of one document),
+ * 2. a Mongoose SCHEMA - field types, required fields, allowed values, defaults and indexes,
+ * 3. the MODEL - the object used to query the collection (User.find(), User.create() ...).
+ */
+
 import { Schema, model, Document, Types } from "mongoose";
 import { APPOINTMENT_STATUSES } from "../config/constants";
 
@@ -51,6 +64,9 @@ appointmentSchema.index(
 );
 
 // One-to-one virtuals so bill & prescription can be populated onto appointments.
+// VIRTUAL fields: `bill` and `prescription` are not stored in the appointment; Mongoose looks
+// them up from the bills/prescriptions collections (by their `appointment` field) when we call
+// .populate("bill").
 appointmentSchema.virtual("bill", {
   ref: "Bill",
   localField: "_id",
@@ -63,6 +79,7 @@ appointmentSchema.virtual("prescription", {
   foreignField: "appointment",
   justOne: true,
 });
+// Include the virtual fields when the appointment is sent as JSON.
 appointmentSchema.set("toJSON", { virtuals: true });
 appointmentSchema.set("toObject", { virtuals: true });
 

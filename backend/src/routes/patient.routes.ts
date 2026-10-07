@@ -1,3 +1,12 @@
+/**
+ * routes/patient.routes.ts - PATIENT OVERVIEW API (mounted at /api/patient).
+ *
+ *   GET /overview  personal statistics + RULE-BASED health recommendations for the patient home
+ * page.
+ * Middleware used in routes: authenticate (logged in), authorize(role) (allowed role),
+ * validateBody (input rules), asyncHandler (error forwarding), publish (live updates).
+ */
+
 import { Router } from "express";
 import { User } from "../models/User";
 import { Appointment } from "../models/Appointment";
@@ -11,6 +20,7 @@ const router = Router();
 function todayStr(): string {
   return new Date().toISOString().slice(0, 10);
 }
+/** Number of whole days between two YYYY-MM-DD dates (86,400,000 ms = one day). */
 function daysBetween(a: string, b: string): number {
   return Math.round(
     (new Date(`${b}T00:00:00`).getTime() - new Date(`${a}T00:00:00`).getTime()) /
@@ -18,6 +28,7 @@ function daysBetween(a: string, b: string): number {
   );
 }
 
+/** One recommendation card; `action` tells the frontend which button to show. */
 interface Recommendation {
   type: "checkup" | "screening" | "payment" | "upcoming" | "wellness" | "first";
   title: string;
@@ -25,6 +36,16 @@ interface Recommendation {
   action?: "book" | "bills";
 }
 
+/**
+ * Statistics: completed visits, total appointments, last visit, next upcoming appointment and
+ * unpaid dues. Recommendation rules (no AI - simple, explainable rules):
+ * - no completed visit yet               -> "Start with a general check-up"
+ * - last visit more than 90 days ago     -> "Time for a regular check-up"
+ * - age 60+ / 40+ / 12 or under          -> age-appropriate screening suggestion
+ * - unpaid bills                         -> payment reminder
+ * - an upcoming appointment              -> reminder of it
+ * - always                               -> a daily wellness tip
+ */
 // GET /api/patient/overview -> personal snapshot + health recommendations
 router.get(
   "/overview",

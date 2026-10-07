@@ -1,3 +1,15 @@
+/**
+ * pages/Register.tsx - CREATE ACCOUNT page (patient self-registration, public page).
+ *
+ * Only patients can register themselves; doctor accounts are created by the admin.
+ * Validation happens in two places:
+ * 1. here in the browser - wrong characters are blocked while typing and the form is checked
+ *    before sending, so the user gets instant feedback;
+ * 2. on the server (backend/src/validation/schemas.ts) - the same rules again, because browser
+ *    checks can be bypassed.
+ * After a successful registration the user is logged in immediately.
+ */
+
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
@@ -5,6 +17,10 @@ import { HeartPulse, User, Mail, Phone, Lock, Eye, EyeOff, Calendar } from "luci
 import { useAuth } from "../context/AuthContext";
 import { apiError } from "../api/client";
 
+/**
+ * Page component. All fields live in one `form` state object; `show` toggles password
+ * visibility; `busy` disables the button while the request is running.
+ */
 export default function Register() {
   const { register } = useAuth();
   const navigate = useNavigate();
@@ -19,12 +35,33 @@ export default function Register() {
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
 
+  /**
+   * Updates one form field and filters the input while typing:
+   * - name : the regex removes everything that is not a letter (\p{L}, any language), a vowel
+   *          sign (\p{M}, e.g. Hindi matras), a space, dot, apostrophe or hyphen - so digits
+   * and
+   *          symbols can never be entered;
+   * - phone: removes every non-digit (\D) and keeps at most 10 digits.
+   */
   function update(key: keyof typeof form, value: string) {
+    if (key === "name") value = value.replace(/[^\p{L}\p{M}\s.'-]/gu, ""); // letters only, no digits
+    if (key === "phone") value = value.replace(/\D/g, "").slice(0, 10); // max 10 digits
     setForm((f) => ({ ...f, [key]: value }));
   }
 
+  /**
+   * Checks the form, then registers the account:
+   * name (letters only, at least 2) -> sex selected -> age 1-120 -> phone exactly 10 digits.
+   * If a guest clicked "Book" on a doctor before registering, that doctor's id is still in
+   * sessionStorage, so the user is taken straight to the booking page; otherwise to the patient
+   * home.
+   */
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (!/^\p{L}[\p{L}\p{M}\s.'-]*$/u.test(form.name.trim()) || form.name.trim().length < 2) {
+      toast.error("Please enter a valid name using letters only.");
+      return;
+    }
     if (!form.gender) {
       toast.error("Please select your sex.");
       return;
@@ -34,20 +71,19 @@ export default function Register() {
       toast.error("Please enter a valid age.");
       return;
     }
-    if (form.phone.trim().length < 10) {
-      toast.error("Please enter a valid phone number.");
+    if (!/^\d{10}$/.test(form.phone)) {
+      toast.error("Please enter a valid 10-digit mobile number.");
       return;
     }
     setBusy(true);
     try {
       await register({
-        name: form.name,
+        name: form.name.trim(),
         email: form.email,
         password: form.password,
         phone: form.phone,
         age,
         gender: form.gender,
-        role: "patient",
       });
       toast.success("Account created — welcome!");
       navigate(sessionStorage.getItem("pendingDoctorId") ? "/patient/book" : "/patient/home");
@@ -81,6 +117,8 @@ export default function Register() {
                 placeholder="John Doe"
                 required
                 minLength={2}
+                maxLength={80}
+                title="Letters and spaces only"
               />
             </div>
           </div>
@@ -102,14 +140,25 @@ export default function Register() {
             <label className="label">Phone number</label>
             <div className="relative">
               <Phone size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+              {/*
+                Fixed "+91" prefix shown inside the phone field; the stored number is only
+                the 10 digits.
+              */}
+              <span className="pointer-events-none absolute left-9 top-1/2 -translate-y-1/2 border-r border-slate-200 pr-2 text-sm font-medium text-slate-600">
+                +91
+              </span>
               <input
-                className="input pl-10"
+                className="input pl-[4.75rem]"
                 type="tel"
+                inputMode="numeric"
                 value={form.phone}
                 onChange={(e) => update("phone", e.target.value)}
-                placeholder="9000000000"
+                placeholder="10-digit mobile number"
                 required
                 minLength={10}
+                maxLength={10}
+                pattern="\d{10}"
+                title="Enter a 10-digit mobile number"
               />
             </div>
           </div>
@@ -132,6 +181,7 @@ export default function Register() {
             </div>
             <div>
               <label className="label">Sex</label>
+              {/* Dropdown for sex; the empty first option forces the user to make a choice. */}
               <select
                 className="select"
                 value={form.gender}
@@ -163,6 +213,7 @@ export default function Register() {
                 onClick={() => setShow((s) => !s)}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
               >
+                {/* Show/hide password toggle. */}
                 {show ? <EyeOff size={17} /> : <Eye size={17} />}
               </button>
             </div>

@@ -1,3 +1,19 @@
+/**
+ * pages/Login.tsx - LOGIN page (public page, used by all three roles).
+ *
+ * Layout: on large screens the page is split in two halves (lg:grid-cols-2):
+ * - LEFT panel (desktop only) - normally a rotating image slideshow with trust points and a
+ *   patient testimonial. If the visitor clicked "Book" on a specific doctor on the landing
+ * page,
+ *   it switches to "booking mode" and shows that doctor's photo and details instead.
+ * - RIGHT panel - the email/password form, links to Forgot password and Create account, and
+ *   "Quick demo login" buttons for testing.
+ *
+ * After login the user is sent to their portal according to their ROLE:
+ * admin -> /admin, doctor -> /doctor/appointments, patient -> /patient/home
+ * (or /patient/book if they were in the middle of booking a doctor).
+ */
+
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
@@ -21,6 +37,7 @@ import type { Review, Doctor } from "../api/types";
 import { img, doctorPhotoById, doctorPhotoByName } from "../lib/landingImages";
 import { Stars } from "../components/ui/Stars";
 
+/** Background slides of the left panel (Unsplash photo id, title and subtitle). */
 const SLIDES = [
   {
     id: "1612349317150-e413f6a5b16d",
@@ -39,24 +56,34 @@ const SLIDES = [
   },
 ];
 
+/** Trust points listed on the left panel. */
 const TRUST = [
   "100% verified specialists",
   "Secure & private records",
   "Same-day appointments",
 ];
 
+/**
+ * Demo accounts created by the backend seed data, for quick testing during demonstrations. In a
+ * real deployment these buttons should be removed, because they show the passwords publicly.
+ */
 const DEMO = [
   { label: "Admin", email: "admin@clinic.com", password: "Admin@123", tone: "violet" },
   { label: "Doctor", email: "arjun@clinic.com", password: "Doctor@123", tone: "blue" },
   { label: "Patient", email: "rahul@example.com", password: "Patient@123", tone: "brand" },
 ];
 
+/** Colour classes for the three demo buttons. */
 const TONE: Record<string, string> = {
   violet: "border-violet-200 bg-violet-50 text-violet-700 hover:bg-violet-100",
   blue: "border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100",
   brand: "border-brand-200 bg-brand-50 text-brand-700 hover:bg-brand-100",
 };
 
+/**
+ * Page component. `location.state` carries data passed by the page that navigated here (the
+ * landing page passes bookingDoctorId).
+ */
 export default function Login() {
   const { login } = useAuth();
   const navigate = useNavigate();
@@ -66,12 +93,15 @@ export default function Login() {
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
 
+  // Index of the current background slide; also used to rotate the testimonial.
   const [slide, setSlide] = useState(0);
   const [reviews, setReviews] = useState<Review[]>([]);
 
   // A doctor chosen on the public site before signing in (keep it for the
   // booking page — we only read it here, we don't clear it).
   const bookingDoctorId = (location.state as { bookingDoctorId?: string } | null)?.bookingDoctorId;
+  // Booking mode is used only when the doctor id passed in the navigation state matches the one
+  // saved in sessionStorage - this prevents an old, stale selection from showing up.
   const pendingId = useMemo(
     () => bookingDoctorId && sessionStorage.getItem("pendingDoctorId") === bookingDoctorId
       ? bookingDoctorId
@@ -106,8 +136,14 @@ export default function Login() {
       .catch(() => {});
   }, [pendingId]);
 
+  // Pick a testimonial that changes together with the slide (`%` wraps around the list).
   const review = reviews.length ? reviews[slide % reviews.length] : null;
 
+  /**
+   * Logs in through AuthContext. `busy` prevents double submission. On success a welcome toast
+   * is shown and the user is redirected by role; on failure the server's message (e.g. "Invalid
+   * email or password") is shown.
+   */
   async function signIn(loginEmail: string, loginPassword: string) {
     if (busy) return;
     setBusy(true);
@@ -130,11 +166,16 @@ export default function Login() {
     }
   }
 
+  /**
+   * Form submit: preventDefault stops the page reload, then signs in with the typed
+   * credentials.
+   */
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     await signIn(email, password);
   }
 
+  /** Fills the form with a demo account and signs in immediately. */
   async function demoLogin(d: (typeof DEMO)[number]) {
     setEmail(d.email);
     setPassword(d.password);
@@ -143,6 +184,7 @@ export default function Login() {
 
   return (
     <div className="grid min-h-screen lg:grid-cols-2">
+      {/* Left half: hidden on phones and tablets (`hidden lg:block`). */}
       {/* ===== Left panel ===== */}
       <div className="relative hidden overflow-hidden lg:block">
         {pendingId ? (
@@ -206,6 +248,7 @@ export default function Login() {
                 </p>
 
                 <div className="mt-6 space-y-2.5">
+                  {/* Trust points with check icons. */}
                   {TRUST.map((t) => (
                     <div key={t} className="flex items-center gap-2.5 text-sm text-brand-50/90">
                       <CheckCircle2 size={17} className="text-brand-300" /> {t}
@@ -261,6 +304,7 @@ export default function Login() {
                 </div>
 
                 <div className="mt-6 space-y-2.5">
+                  {/* Trust points with check icons. */}
                   {TRUST.map((t) => (
                     <div key={t} className="flex items-center gap-2.5 text-sm text-brand-50/90">
                       <CheckCircle2 size={17} className="text-brand-300" /> {t}
@@ -268,6 +312,10 @@ export default function Login() {
                   ))}
                 </div>
 
+                {/*
+                  Rotating testimonial; key={review._id} restarts the slide-up animation
+                  each time it changes.
+                */}
                 {review && (
                   <div
                     key={review._id}
@@ -301,6 +349,7 @@ export default function Login() {
         )}
       </div>
 
+      {/* Right half: the login form, centred vertically and horizontally. */}
       {/* ===== Right: form ===== */}
       <div className="flex items-center justify-center bg-gradient-to-br from-brand-50 via-white to-slate-50 px-4 py-10">
         <div className="w-full max-w-md" style={{ animation: "var(--animate-slide-up)" }}>
@@ -334,6 +383,10 @@ export default function Login() {
             <h2 className="text-2xl font-bold text-slate-800">Welcome back 👋</h2>
             <p className="mt-1 text-sm text-slate-500">Sign in to access your portal.</p>
 
+            {/*
+              `group` + `group-focus-within:` colours the field icon when its input is
+              focused.
+            */}
             <form onSubmit={submit} className="mt-6 space-y-4">
               <div className="group">
                 <label className="label">Email address</label>
@@ -350,7 +403,12 @@ export default function Login() {
                 </div>
               </div>
               <div className="group">
-                <label className="label">Password</label>
+                <div className="flex items-center justify-between">
+                  <label className="label">Password</label>
+                  <Link to="/forgot-password" className="mb-1.5 text-xs font-semibold text-brand-600 hover:underline">
+                    Forgot password?
+                  </Link>
+                </div>
                 <div className="relative">
                   <Lock size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 transition group-focus-within:text-brand-600" />
                   <input
@@ -384,6 +442,7 @@ export default function Login() {
             </p>
           </div>
 
+          {/* Quick demo login buttons (one per role). */}
           <div className="mt-5 rounded-2xl border border-dashed border-slate-200 bg-white/70 p-4 backdrop-blur">
             <p className="mb-3 text-center text-xs font-semibold uppercase tracking-wide text-slate-400">
               Quick demo login

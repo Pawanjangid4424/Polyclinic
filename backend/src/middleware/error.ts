@@ -1,11 +1,26 @@
+/**
+ * middleware/error.ts - 404 handler and the CENTRAL ERROR HANDLER.
+ *
+ * All errors from all routes end up here and are converted into clean JSON responses, so the
+ * frontend always receives { message } and internal details are never leaked to users.
+ */
+
 import { Request, Response, NextFunction } from "express";
 import { ApiError } from "../utils/ApiError";
 
+/** Answers any URL that no route matched with 404. */
 export function notFound(req: Request, res: Response): void {
   res.status(404).json({ message: `Route not found: ${req.method} ${req.path}` });
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
+/**
+ * Express recognises an error handler by its 4 parameters (err, req, res, next).
+ * - ApiError          -> its own status and message
+ * - MongoDB code 11000 (duplicate key, e.g. same email or a double booking) -> 409 Conflict
+ * - CastError (an invalid id in the URL) -> 400
+ * - anything else     -> logged on the server, client gets a generic 500
+ */
 export function errorHandler(
   err: unknown,
   _req: Request,

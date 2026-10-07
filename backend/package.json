@@ -9,6 +9,7 @@
     "build": "tsc",
     "start": "node dist/server.js",
     "seed": "ts-node-dev --transpile-only src/seed.ts",
+    "seed:clinics": "ts-node-dev --transpile-only src/seedClinics.ts",
     "test:e2e": "node scripts/test-e2e.mjs",
     "test:notifications": "node scripts/test-notify.mjs"
   },

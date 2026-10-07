@@ -1,3 +1,12 @@
+/** One placeholder block; size and shape are given through className (e.g. "h-4 w-1/3"). */
+/**
+ * components/ui/Skeleton.tsx - grey placeholder shapes shown while data is loading.
+ *
+ * Skeleton screens look like the final layout, so the page does not "jump" when the data
+ * arrives and the user can see that content is coming. The shimmering effect comes from the
+ * `skeleton` class in index.css.
+ */
+
 export function Skeleton({ className = "" }: { className?: string }) {
   return <div className={`skeleton ${className}`} />;
 }
@@ -19,6 +28,7 @@ export function SkeletonList({ rows = 4 }: { rows?: number }) {
   );
 }
 
+/** A responsive grid of card-shaped skeletons (1, 2 or 3 columns depending on screen width). */
 export function SkeletonCards({ count = 6 }: { count?: number }) {
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

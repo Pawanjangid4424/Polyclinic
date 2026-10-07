@@ -1,3 +1,12 @@
+/**
+ * components/landing/HeroSlider.tsx - the large image SLIDER at the top of the landing page.
+ *
+ * How the slider works: all slides are stacked on top of each other (position absolute).
+ * Only the current slide has opacity 1, the others have opacity 0, and the CSS opacity
+ * transition creates a smooth cross-fade. The slide changes automatically every 5 seconds,
+ * and users can also use the arrows or the dots.
+ */
+
 import { useEffect, useState } from "react";
 import {
   CalendarPlus,
@@ -9,20 +18,32 @@ import {
 } from "lucide-react";
 import { HERO_SLIDES } from "../../lib/landingImages";
 
+/**
+ * `onBook` is called by the "Book an Appointment" button (the landing page handles
+ * login/redirect).
+ */
 export function HeroSlider({ onBook }: { onBook: () => void }) {
   const [i, setI] = useState(0);
   const count = HERO_SLIDES.length;
 
+  // Every 5 seconds move to the next slide; `% count` wraps from the last slide back to the
+  // first. The cleanup stops the timer when the page is left.
   // Auto-advance
   useEffect(() => {
     const t = setInterval(() => setI((p) => (p + 1) % count), 5000);
     return () => clearInterval(t);
   }, [count]);
 
+  // Jump to slide n. Adding `count` before % makes "previous" from the first slide go to the
+  // last one (no negative index).
   const go = (n: number) => setI((n + count) % count);
 
   return (
     <section id="home" className="hero-slider relative w-full overflow-hidden">
+      {/*
+        fetchPriority="high" loads the first image early for a faster first paint; the
+        overlay darkens the photo so the white text stays readable.
+      */}
       {/* Slides */}
       {HERO_SLIDES.map((s, idx) => (
         <div
@@ -56,6 +77,10 @@ export function HeroSlider({ onBook }: { onBook: () => void }) {
             We Are Your <span className="text-brand-300">Family Doctors</span>
           </h1>
 
+          {/*
+            key={i} makes React create a new <p> for each slide, which restarts its slide-up
+            animation every time.
+          */}
           {/* Rotating sub-line per slide */}
           <div className="mt-4 min-h-14 sm:min-h-7">
             <p key={i} className="text-lg text-slate-100/90" style={{ animation: "var(--animate-slide-up)" }}>
@@ -98,6 +123,7 @@ export function HeroSlider({ onBook }: { onBook: () => void }) {
         <ChevronRight size={22} />
       </button>
 
+      {/* One dot per slide; the active dot is wider (w-7) and coloured. */}
       {/* Dots */}
       <div className="absolute bottom-6 left-1/2 z-10 flex -translate-x-1/2 gap-2">
         {HERO_SLIDES.map((_, idx) => (

@@ -1,3 +1,10 @@
+/**
+ * middleware/optionalAuth.ts - "login is OPTIONAL" middleware.
+ *
+ * Used by public features that behave differently for logged-in users, such as the Poly
+ * chatbot (role-aware answers). Guests are allowed; a valid token just adds req.user.
+ */
+
 import { Request, Response, NextFunction } from "express";
 import { verifyToken } from "../utils/jwt";
 

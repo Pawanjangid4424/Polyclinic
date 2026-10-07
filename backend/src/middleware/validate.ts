@@ -1,3 +1,13 @@
+/**
+ * middleware/validate.ts - REQUEST VALIDATION with Zod.
+ *
+ * validateBody(schema) checks req.body against a Zod schema (see validation/schemas.ts) before
+ * the route runs. Invalid input is rejected with 400 "Validation failed" and per-field
+ * messages;
+ * valid input replaces req.body with the parsed, cleaned data (trimmed, defaults applied).
+ * This protects the database from wrong types, missing fields and unexpected extra fields.
+ */
+
 import { Request, Response, NextFunction } from "express";
 import { ZodSchema } from "zod";
 import { ApiError } from "../utils/ApiError";

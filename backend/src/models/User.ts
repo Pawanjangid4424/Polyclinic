@@ -1,6 +1,17 @@
+/**
+ * models/User.ts - the USERS collection: one account per person (admin, doctor or patient).
+ *
+ * Doctors additionally have a Doctor profile (models/Doctor.ts) that points to their User.
+ * Each model file has three parts:
+ * 1. an interface (TypeScript type of one document),
+ * 2. a Mongoose SCHEMA - field types, required fields, allowed values, defaults and indexes,
+ * 3. the MODEL - the object used to query the collection (User.find(), User.create() ...).
+ */
+
 import { Schema, model, Document, Types } from "mongoose";
 import { ROLES } from "../config/constants";
 
+/** Shape of a user document. Only the bcrypt hash of the password is stored, never the password. */
 export interface IUser extends Document {
   _id: Types.ObjectId;
   name: string;
@@ -13,6 +24,11 @@ export interface IUser extends Document {
   createdAt: Date;
 }
 
+/**
+ * Schema rules: email is unique (no two accounts with the same email) and stored in lower case;
+ * role is limited to the three roles and indexed for fast filtering; age 0-120. `timestamps`
+ * adds createdAt automatically.
+ */
 const userSchema = new Schema<IUser>(
   {
     name: { type: String, required: true, trim: true },

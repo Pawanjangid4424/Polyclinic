@@ -1,3 +1,21 @@
+/**
+ * components/SymptomChecker.tsx - the AI SYMPTOM CHECKER form and its results.
+ *
+ * The user types symptoms or taps symptom chips, then presses "Analyse". The text is sent to
+ * POST /ai/symptom-check; the backend asks Google Gemini which speciality fits and returns:
+ * the recommended speciality, possible conditions, an urgency level (low / medium / high),
+ * short advice, a safety disclaimer and real doctors of that speciality who can be booked.
+ * Each suggested doctor shows the clinic, star rating, patients treated, next free slot and
+ * Directions / Share buttons; "Use my location" re-sorts them nearest first (SuggestedDoctors).
+ *
+ * The same component is used in two places:
+ * - the public landing page (premium = true): larger, more decorative design
+ * - the patient portal (premium = false): compact card design
+ *
+ * Important: the result is guidance only - it is not a medical diagnosis, so a disclaimer is
+ * always displayed.
+ */
+
 import { useState } from "react";
 import {
   Sparkles,
@@ -16,8 +34,11 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { api, apiError } from "../api/client";
-import type { SymptomResult } from "../api/types";
+import type { RecommendedDoctor, SymptomResult } from "../api/types";
 import { doctorPhotoByName } from "../lib/landingImages";
+import { useDirectory } from "./doctors/useDirectory";
+import { LocationBar } from "./doctors/LocationBar";
+import { DoctorFacts, ClinicActions } from "./doctors/DoctorFacts";
 
 // Tap to add — patients can stack several symptoms together, grouped by area.
 const SYMPTOM_GROUPS: { category: string; items: string[] }[] = [
@@ -34,12 +55,17 @@ const SYMPTOM_GROUPS: { category: string; items: string[] }[] = [
   { category: "Mind & Sleep", items: ["Anxiety", "Low mood", "Insomnia", "Stress"] },
 ];
 
+/** Badge colour, label and icon for each urgency level returned by the AI. */
 const URGENCY: Record<string, { cls: string; label: string; icon: typeof Activity }> = {
   low: { cls: "bg-emerald-50 text-emerald-700 ring-emerald-200", label: "Low urgency", icon: Activity },
   medium: { cls: "bg-amber-50 text-amber-700 ring-amber-200", label: "Medium urgency", icon: AlertTriangle },
   high: { cls: "bg-rose-50 text-rose-700 ring-rose-200", label: "High urgency", icon: ShieldAlert },
 };
 
+/**
+ * Props: onBook(doctorId) is called when the user clicks "Book" on a suggested doctor (the
+ * parent page decides what booking means); premium switches to the landing-page design.
+ */
 export function SymptomChecker({
   onBook,
   premium = false,
@@ -51,7 +77,13 @@ export function SymptomChecker({
   const [result, setResult] = useState<SymptomResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Counts analyses; used as a React key so each new result starts with fresh location/sort.
+  const [run, setRun] = useState(0);
 
+  /**
+   * Sends the symptoms to the backend. At least 3 characters are required (the backend checks
+   * this too). While waiting, `busy` shows a spinner; any error message is shown in red.
+   */
   async function analyze(e?: React.FormEvent) {
     e?.preventDefault();
     if (symptoms.trim().length < 3) {
@@ -64,6 +96,7 @@ export function SymptomChecker({
     try {
       const res = await api.post<SymptomResult>("/ai/symptom-check", { symptoms });
       setResult(res.data);
+      setRun((n) => n + 1);
     } catch (err) {
       setError(apiError(err));
     } finally {
@@ -73,6 +106,8 @@ export function SymptomChecker({
 
   // Add or remove a symptom while keeping the textarea comma-separated.
   function toggleSymptom(symptom: string) {
+    // The textarea is the single source of truth: chips add or remove their text in this
+    // comma-separated list. Comparison ignores upper/lower case.
     setSymptoms((prev) => {
       const parts = prev
         .split(",")
@@ -88,14 +123,19 @@ export function SymptomChecker({
     setError("");
   }
 
+  // Symptoms currently in the textarea (lower case), used to highlight the chips that are
+  // already added.
   const selected = symptoms
     .split(",")
     .map((p) => p.trim().toLowerCase())
     .filter(Boolean);
 
+  // Style for the urgency badge; unknown values fall back to "medium".
   const u = result ? URGENCY[result.urgency] ?? URGENCY.medium : null;
 
   return (
+    // In premium mode on large screens, `lg:contents` makes this wrapper "disappear" from the
+    // layout so the form and the results become direct items of the landing page's grid.
     <div className={premium ? "w-full lg:contents" : "mx-auto max-w-3xl"}>
       <form
         onSubmit={analyze}
@@ -122,6 +162,7 @@ export function SymptomChecker({
 
         {premium && <p className="mt-6 text-base font-semibold text-slate-800 sm:text-lg lg:mt-4">How are you feeling today?</p>}
 
+        {/* Free-text description of the symptoms. */}
         <textarea
           className={premium ? "mt-3 min-h-32 w-full resize-y rounded-2xl border border-sky-100 bg-slate-50/80 px-4 py-4 text-sm leading-6 text-slate-800 shadow-inner outline-none transition placeholder:text-slate-400 focus:border-brand-400 focus:bg-white focus:ring-4 focus:ring-brand-100/60 sm:min-h-36 sm:px-5 sm:text-base lg:h-24 lg:min-h-0 lg:py-3" : "input mt-4"}
           rows={premium ? 4 : 3}
@@ -134,6 +175,11 @@ export function SymptomChecker({
           Tap to add symptoms — combine as many as you have:
         </p>
         <div className={`${premium ? "mt-3 max-h-64 lg:h-32 lg:max-h-32" : "mt-2 max-h-56"} space-y-3 overflow-y-auto overscroll-contain pr-1`}>
+          {/*
+            Symptom chips grouped by body area. The area scrolls on its own
+            (overflow-y-auto) so the form keeps a fixed height. aria-pressed tells screen
+            readers whether a chip is selected.
+          */}
           {SYMPTOM_GROUPS.map((group) => (
             <div key={group.category}>
               <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-400">
@@ -164,6 +210,7 @@ export function SymptomChecker({
           ))}
         </div>
 
+        {/* Validation or server error message. */}
         {error && (
           <div className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</div>
         )}
@@ -175,6 +222,10 @@ export function SymptomChecker({
         </button>
       </form>
 
+      {/*
+        Results appear only after a successful analysis, with a slide-up animation. On large
+        screens they use a 3-column grid.
+      */}
       {result && u && (
         <div className="mt-5 space-y-4 lg:col-span-2 lg:mt-5 lg:grid lg:grid-cols-3 lg:gap-4 lg:space-y-0" style={{ animation: "var(--animate-slide-up)" }}>
           {/* Specialty + urgency */}
@@ -194,7 +245,7 @@ export function SymptomChecker({
           </div>
 
           {/* Conditions + advice */}
-          <div className="card">
+          <div className="card lg:col-span-2">
             <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Possible related conditions</p>
             <div className="mt-2 flex flex-wrap gap-2">
               {result.possibleConditions.map((c) => (
@@ -203,32 +254,13 @@ export function SymptomChecker({
             </div>
           </div>
 
+          {/*
+            Real doctors from the database who match the suggested speciality, each with a
+            Book button.
+          */}
           {/* Recommended doctors */}
           {result.doctors.length > 0 && (
-            <div className="card">
-              <p className="mb-3 text-sm font-bold text-slate-700">
-                {result.specialty} specialists you can book
-              </p>
-              <div className="space-y-3">
-                {result.doctors.map((d) => (
-                  <div key={d._id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 p-3">
-                    <div className="flex items-center gap-3">
-                      <img src={doctorPhotoByName(d.user.name, d._id, d.photo)} alt={d.user.name} className="h-12 w-12 rounded-xl object-cover object-top" />
-                      <div>
-                        <p className="font-semibold text-slate-800">{d.user.name}</p>
-                        <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-500">
-                          <span className="flex items-center gap-1"><Award size={12} /> {d.experience}+ yrs</span>
-                          <span className="flex items-center gap-1"><IndianRupee size={11} /> {d.consultationFee}</span>
-                        </p>
-                      </div>
-                    </div>
-                    <button onClick={() => onBook(d._id)} className="btn-primary btn-sm">
-                      <CalendarPlus size={14} /> Book
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
+            <SuggestedDoctors key={run} specialty={result.specialty} initial={result.doctors} onBook={onBook} />
           )}
 
           {/* AI guidance */}
@@ -242,6 +274,7 @@ export function SymptomChecker({
             </div>
           </div>
 
+          {/* Always shown: the AI result is guidance, not a diagnosis. */}
           {/* Disclaimer */}
           <p className="flex items-start gap-2 rounded-xl bg-amber-50 px-4 py-3 text-xs text-amber-700 lg:col-span-3">
             <AlertTriangle size={15} className="mt-0.5 shrink-0" />
@@ -249,6 +282,56 @@ export function SymptomChecker({
           </p>
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * The suggested doctors of one Symptom Checker result. They arrive already ranked (top rated
+ * first); "Use my location" / sort reload the same speciality from the doctor directory.
+ */
+function SuggestedDoctors({
+  specialty,
+  initial,
+  onBook,
+}: {
+  specialty: string;
+  initial: RecommendedDoctor[];
+  onBook: (doctorId: string) => void;
+}) {
+  const dir = useDirectory({ specialty, initial });
+  return (
+    <div className="card space-y-4 lg:col-span-3">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <p className="text-sm font-bold text-slate-700">
+          {specialty} specialists you can book
+          <span className="ml-1 font-normal text-slate-400">({dir.doctors.length})</span>
+        </p>
+        <LocationBar dir={dir} />
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {dir.doctors.map((d) => (
+          <div key={d._id} className="flex flex-col gap-3 rounded-xl border border-slate-100 p-3">
+            <div className="flex items-center gap-3">
+              <img src={doctorPhotoByName(d.user.name, d._id, d.photo)} alt={d.user.name} className="h-12 w-12 shrink-0 rounded-xl object-cover object-top" />
+              <div className="min-w-0">
+                <p className="truncate font-semibold text-slate-800">{d.user.name}</p>
+                <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-500">
+                  <span className="flex items-center gap-1"><Award size={12} /> {d.experience}+ yrs</span>
+                  <span className="flex items-center gap-1"><IndianRupee size={11} /> {d.consultationFee}</span>
+                </p>
+              </div>
+            </div>
+            <DoctorFacts doctor={d} compact />
+            <div className="mt-auto space-y-2">
+              <button onClick={() => onBook(d._id)} className="btn-primary btn-sm w-full">
+                <CalendarPlus size={14} /> Book
+              </button>
+              <ClinicActions doctor={d} />
+            </div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

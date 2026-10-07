@@ -1,3 +1,14 @@
+/**
+ * pages/doctor/DoctorSlots.tsx - MY AVAILABILITY SLOTS page of the DOCTOR portal.
+ *
+ * A slot is a weekly time window, e.g. "every Monday 09:00-09:30". Patients can only book the
+ * doctor's ACTIVE slots. On this page the doctor can:
+ * - add a slot (day + start time + end time; the server checks that start is before end),
+ * - disable/enable a slot temporarily (power button) without deleting it,
+ * - delete a slot (after confirmation).
+ * Slots are displayed grouped by weekday and sorted by start time.
+ */
+
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { Plus, Clock, Trash2, Power } from "lucide-react";
@@ -7,7 +18,9 @@ import { SkeletonList } from "../../components/ui/Skeleton";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { useConfirm } from "../../components/ui/ConfirmDialog";
 import { DAYS, formatSlotTime, timePeriod } from "../../lib/format";
+import { useLive } from "../../context/RealtimeContext";
 
+/** Page component. `form` holds the values of the "add slot" form (default Monday 09:00-09:30). */
 export default function DoctorSlots() {
   const confirm = useConfirm();
   const [slots, setSlots] = useState<Slot[]>([]);
@@ -15,6 +28,10 @@ export default function DoctorSlots() {
   const [form, setForm] = useState({ dayOfWeek: 1, startTime: "09:00", endTime: "09:30" });
   const [busy, setBusy] = useState(false);
 
+  // Reload when slots change.
+  useLive(["slots"], load);
+
+  /** Fetches this doctor's slots (active and inactive). */
   async function load() {
     try {
       const res = await api.get<Slot[]>("/slots/mine");
@@ -30,6 +47,7 @@ export default function DoctorSlots() {
     load();
   }, []);
 
+  /** Creates a new slot. Number() converts the day from the select (text) to a number 0-6. */
   async function add(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -48,6 +66,7 @@ export default function DoctorSlots() {
     }
   }
 
+  /** Flips isActive. Inactive slots stay saved but cannot be booked by patients. */
   async function toggle(slot: Slot) {
     try {
       await api.patch(`/slots/${slot._id}`, { isActive: !slot.isActive });
@@ -57,6 +76,7 @@ export default function DoctorSlots() {
     }
   }
 
+  /** Deletes a slot after the user confirms. */
   async function remove(id: string) {
     const ok = await confirm({ title: "Delete this slot?", danger: true, confirmText: "Delete" });
     if (!ok) return;
@@ -69,6 +89,8 @@ export default function DoctorSlots() {
     }
   }
 
+  // Group slots by weekday: for each day 0-6 collect its slots sorted by start time ("HH:mm"
+  // strings sort correctly as text), then drop days without slots.
   const byDay = DAYS.map((_, day) => ({
     day,
     slots: slots
@@ -83,6 +105,10 @@ export default function DoctorSlots() {
         <p className="text-sm text-slate-500">Define the weekly time slots patients can book.</p>
       </div>
 
+      {/*
+        Add-slot form. type="time" shows the browser's time picker and produces "HH:mm"
+        values.
+      */}
       <form onSubmit={add} className="card flex flex-wrap items-end gap-3">
         <div className="min-w-[140px] flex-1">
           <label className="label">Day</label>
@@ -136,6 +162,7 @@ export default function DoctorSlots() {
                 {g.slots.map((s) => (
                   <div
                     key={s._id}
+                    // Inactive slots are greyed out.
                     className={`flex items-center gap-2.5 rounded-xl border px-3 py-2 text-sm transition ${
                       s.isActive
                         ? "border-slate-200 bg-white"

@@ -1,3 +1,9 @@
+/**
+ * components/ui/EmptyState.tsx - friendly placeholder shown when a list has no data
+ * (e.g. "No bills yet"). It shows an icon, a title, an optional message and an optional button.
+ * The dashed border signals "nothing here yet"; --animate-fade-in (index.css) fades it in.
+ */
+
 import { LucideIcon } from "lucide-react";
 
 interface EmptyStateProps {
@@ -7,6 +13,7 @@ interface EmptyStateProps {
   action?: React.ReactNode;
 }
 
+/** `icon: Icon` renames the prop so it can be used as a component: <Icon />. */
 export function EmptyState({ icon: Icon, title, message, action }: EmptyStateProps) {
   return (
     <div

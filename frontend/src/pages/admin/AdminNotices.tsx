@@ -1,3 +1,10 @@
+/**
+ * pages/admin/AdminNotices.tsx - NOTICES & ANNOUNCEMENTS management (ADMIN console).
+ *
+ * The admin writes a title and a message and posts it; every logged-in patient and doctor sees
+ * it on their Notices page (live, without refreshing). The admin can also delete notices.
+ */
+
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { Megaphone, Send, Trash2 } from "lucide-react";
@@ -7,7 +14,9 @@ import { SkeletonList } from "../../components/ui/Skeleton";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { useConfirm } from "../../components/ui/ConfirmDialog";
 import { formatDateTime } from "../../lib/format";
+import { useLive } from "../../context/RealtimeContext";
 
+/** Page component. `title` and `message` are the form fields. */
 export default function AdminNotices() {
   const confirm = useConfirm();
   const [items, setItems] = useState<Announcement[]>([]);
@@ -16,6 +25,10 @@ export default function AdminNotices() {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
 
+  // Keep the list in sync (e.g. when another admin session posts).
+  useLive(["announcements"], load);
+
+  /** Fetches all notices, newest first. */
   async function load() {
     try {
       const res = await api.get<Announcement[]>("/announcements");
@@ -31,6 +44,7 @@ export default function AdminNotices() {
     load();
   }, []);
 
+  /** Publishes a notice (POST /announcements), clears the form and reloads the list. */
   async function post(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -47,6 +61,7 @@ export default function AdminNotices() {
     }
   }
 
+  /** Deletes a notice after confirmation. */
   async function remove(id: string) {
     const ok = await confirm({ title: "Delete this announcement?", danger: true, confirmText: "Delete" });
     if (!ok) return;
@@ -80,6 +95,7 @@ export default function AdminNotices() {
         </button>
       </form>
 
+      {/* Loading -> empty message -> list of notices with a delete button each. */}
       {loading ? (
         <SkeletonList rows={3} />
       ) : items.length === 0 ? (

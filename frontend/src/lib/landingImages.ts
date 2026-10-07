@@ -1,10 +1,18 @@
 // Curated, connectivity-verified Unsplash medical imagery for the landing page.
 // Each section falls back to a gradient if an image fails to load.
 
+/**
+ * Builds an Unsplash image URL from a photo id with a chosen width (w) and quality (q). Used
+ * for the login page slideshow.
+ */
 export function img(id: string, w = 800, q = 75): string {
   return `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=${w}&q=${q}`;
 }
 
+/**
+ * One slide of the landing page hero slider. `imageClass` is a CSS class (index.css) that
+ * controls how the photo is cropped.
+ */
 export interface HeroSlide {
   id: string;
   src: string;
@@ -13,6 +21,7 @@ export interface HeroSlide {
   sub: string;
 }
 
+/** Slides shown in the landing page hero section, in order. */
 export const HERO_SLIDES: HeroSlide[] = [
   {
     id: "consultation-wide",
@@ -56,8 +65,10 @@ export const SPECIALITY_IMAGE: Record<string, string> = {
   Endocrinology: "/images/specialities/endocrinology.png",
 };
 
+/** Unsplash photo id for the About section. */
 export const ABOUT_IMAGE = "1537368910025-700350fe46c7";
 
+/** Images that rotate in the "Why choose us" strip on the landing page. */
 export const WHO_WE_ARE_STRIP = [
   "/images/why-choose/personalised-consultation.png",
   "/images/why-choose/verified-doctor-team.png",
@@ -79,6 +90,9 @@ export const DOCTOR_PHOTOS = [
 
 /** Deterministic photo for a doctor id, so the same doctor always shows the
  *  same portrait across the landing page and the booking page. */
+// How it works: a simple string hash (h * 31 + character code) turns the id into a number, and
+// `% DOCTOR_PHOTOS.length` picks one photo from the list. `>>> 0` keeps the number positive.
+// The `w` parameter is kept for compatibility but is not used.
 export function doctorPhotoById(id: string, w = 600): string {
   let h = 0;
   for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
@@ -86,6 +100,7 @@ export function doctorPhotoById(id: string, w = 600): string {
   return DOCTOR_PHOTOS[h % DOCTOR_PHOTOS.length];
 }
 
+/** Portrait image for each demo doctor, matched by the doctor's full name. */
 const DOCTOR_PORTRAIT: Record<string, string> = {
   "Dr. Rohit Sharma": "/images/doctors/rohit-sharma.png",
   "Dr. Arvind Kumar": "/images/doctors/arvind-kumar.png",
@@ -104,6 +119,10 @@ const DOCTOR_PORTRAIT: Record<string, string> = {
   "Dr. Sneha Iyer": "/images/doctors/sneha-iyer.png",
 };
 
+/**
+ * Chooses the photo for a doctor, in priority order: 1) the photo uploaded by the admin, 2) the
+ * portrait matching the doctor's name, 3) a stable fallback photo picked from the id.
+ */
 export function doctorPhotoByName(name: string, id: string, uploadedPhoto?: string): string {
   return uploadedPhoto || DOCTOR_PORTRAIT[name] || doctorPhotoById(id);
 }

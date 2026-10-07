@@ -1,3 +1,13 @@
+/**
+ * pages/admin/AdminAppointments.tsx - ALL APPOINTMENTS page of the ADMIN console.
+ *
+ * A read-only overview of every appointment in the clinic (all doctors and patients), with
+ * status filter chips and counts. It updates live as patients book and doctors change statuses.
+ *
+ * Responsive design: on phones each appointment is a card; from the md breakpoint (768px) the
+ * same data is shown as a table.
+ */
+
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { ClipboardList } from "lucide-react";
@@ -7,7 +17,9 @@ import { SkeletonList } from "../../components/ui/Skeleton";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { StatusBadge } from "../../components/StatusBadge";
 import { DAYS_SHORT, formatDate } from "../../lib/format";
+import { useLive } from "../../context/RealtimeContext";
 
+/** Status filter chips; "All" shows everything. */
 const FILTERS: (AppointmentStatus | "All")[] = [
   "All",
   "Requested",
@@ -16,19 +28,28 @@ const FILTERS: (AppointmentStatus | "All")[] = [
   "Cancelled",
 ];
 
+/** Page component. */
 export default function AdminAppointments() {
   const [appts, setAppts] = useState<Appointment[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>("All");
 
-  useEffect(() => {
-    api
+  /** Fetches every appointment (admin-only API). */
+  function load() {
+    return api
       .get<Appointment[]>("/appointments")
       .then((res) => setAppts(res.data))
       .catch((err) => toast.error(apiError(err)))
       .finally(() => setLoading(false));
-  }, []);
+  }
 
+  useEffect(() => {
+    load();
+  }, []);
+  // Live updates from any booking or status change in the clinic.
+  useLive(["appointments", "bills", "prescriptions"], load);
+
+  // Count of appointments for each status (shown in the chips).
   const counts = FILTERS.reduce((acc, f) => {
     acc[f] = f === "All" ? appts.length : appts.filter((a) => a.status === f).length;
     return acc;
@@ -45,6 +66,10 @@ export default function AdminAppointments() {
         <p className="text-sm text-slate-500">Every appointment across the clinic.</p>
       </div>
 
+      {/*
+        Filter chips: on phones they scroll sideways in one row; from sm: they wrap onto
+        several lines.
+      */}
       <div className="flex gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible">
         {FILTERS.map((f) => (
           <button
@@ -68,6 +93,7 @@ export default function AdminAppointments() {
         <EmptyState icon={ClipboardList} title="No appointments" message="Nothing matches this filter." />
       ) : (
         <>
+          {/* Phone layout: one card per appointment (hidden from md: upwards). */}
           <div className="space-y-3 md:hidden">
             {visible.map((a) => (
               <article key={a._id} className="card space-y-3">
@@ -76,6 +102,10 @@ export default function AdminAppointments() {
               </article>
             ))}
           </div>
+          {/*
+            Desktop layout: a table (hidden on phones). min-w-[760px] keeps columns
+            readable; the wrapper scrolls if the screen is narrower.
+          */}
           <div className="card hidden overflow-x-auto p-0 md:block">
           <table className="min-w-[760px] w-full text-sm">
             <thead>
@@ -96,6 +126,7 @@ export default function AdminAppointments() {
                   <td className="px-5 py-3 text-brand-600">{a.doctor?.specialty}</td>
                   <td className="px-5 py-3 text-slate-500">{formatDate(a.date)}</td>
                   <td className="px-5 py-3 text-slate-500">
+                    {/* Slot shown as weekday + time range, e.g. "Mon 09:00–09:30". */}
                     {DAYS_SHORT[a.slot?.dayOfWeek]} {a.slot?.startTime}–{a.slot?.endTime}
                   </td>
                   <td className="px-5 py-3"><StatusBadge status={a.status} /></td>

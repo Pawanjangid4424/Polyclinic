@@ -1,3 +1,11 @@
+/**
+ * routes/dashboard.routes.ts - ADMIN DASHBOARD API (mounted at /api/dashboard).
+ *
+ *   GET /  all dashboard numbers in one response (admin only).
+ * Middleware used in routes: authenticate (logged in), authorize(role) (allowed role),
+ * validateBody (input rules), asyncHandler (error forwarding), publish (live updates).
+ */
+
 import { Router } from "express";
 import { Appointment } from "../models/Appointment";
 import { Bill } from "../models/Bill";
@@ -12,6 +20,16 @@ function todayStr(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
+/**
+ * Runs nine database queries in parallel with Promise.all for speed:
+ * - counts: patients, doctors, appointments, today's (non-cancelled) appointments,
+ * - MongoDB AGGREGATION pipelines (multi-step queries run inside the database):
+ *   * $group by status            -> numbers for the status pie chart,
+ *   * $match paid / unpaid + $sum -> collected revenue and pending dues,
+ *   * $lookup (join with doctors) -> $group by speciality -> $sort -> $limit 5
+ *                                    -> the "top specialities" bar chart,
+ * - the 8 most recent appointments.
+ */
 // GET /api/dashboard -> admin analytics
 router.get(
   "/",

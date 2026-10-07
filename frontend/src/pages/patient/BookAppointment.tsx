@@ -1,3 +1,22 @@
+/**
+ * pages/patient/BookAppointment.tsx - FIND A DOCTOR & BOOK AN APPOINTMENT (patient portal).
+ *
+ * Flow:
+ * 1. The page lists all doctors as cards. The patient can search by name/speciality and filter
+ *    by speciality.
+ * 2. "View Profile" opens a pop-up (Modal) with the doctor's full profile (DoctorProfile).
+ * 3. Inside the profile is the booking form (BookingForm): choose one of the doctor's weekly
+ *    slots, pick a date that falls on that slot's weekday, add an optional reason, and confirm.
+ * 4. The server checks everything again and rejects double bookings (HTTP 409), so two patients
+ *    can never get the same doctor, slot and date.
+ * Doctors come from the doctor directory (useDirectory): each card shows the clinic, distance
+ * (after "Use my location"), star rating, patients treated, next free slot, and Directions /
+ * Share buttons. The list can be sorted nearest / top rated / most experienced / lowest fee.
+ *
+ * This file contains three components: BookAppointment (the page), DoctorProfile and
+ * BookingForm.
+ */
+
 import { useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import {
@@ -11,49 +30,68 @@ import {
   Languages,
   BadgeCheck,
   Clock,
+  MapPinned,
 } from "lucide-react";
 import { api, apiError } from "../../api/client";
-import type { Doctor, Slot } from "../../api/types";
+import type { DirectoryDoctor, Slot } from "../../api/types";
 import { SkeletonCards } from "../../components/ui/Skeleton";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { Modal } from "../../components/ui/Modal";
 import { DAYS, DAYS_SHORT, todayISO, weekdayOf, formatSlotTime, timePeriod } from "../../lib/format";
 import { doctorPhotoByName } from "../../lib/landingImages";
+import { useLive } from "../../context/RealtimeContext";
+import { useDirectory } from "../../components/doctors/useDirectory";
+import { LocationBar } from "../../components/doctors/LocationBar";
+import { DoctorFacts, ClinicActions } from "../../components/doctors/DoctorFacts";
+import { ClinicMap } from "../../components/map/ClinicMap";
+import { clinicLatLng, type LatLng } from "../../lib/geo";
 
+/**
+ * The doctor list page. `specialty` and `search` are the filter values; `profile` is the doctor
+ * whose profile pop-up is open (null = closed).
+ */
 export default function BookAppointment() {
-  const [doctors, setDoctors] = useState<Doctor[]>([]);
+  // Doctors (with distance, rating, patients treated, next slot) + location/city/sort options.
+  const dir = useDirectory();
+  const { doctors, loading } = dir;
   const [specialties, setSpecialties] = useState<string[]>([]);
   const [specialty, setSpecialty] = useState("");
   const [search, setSearch] = useState("");
-  const [loading, setLoading] = useState(true);
   // profile = view full profile + book ; quickBook = jump straight to booking
-  const [profile, setProfile] = useState<Doctor | null>(null);
+  const [profile, setProfile] = useState<DirectoryDoctor | null>(null);
 
+  // Load the speciality list for the filter dropdown.
   useEffect(() => {
-    Promise.all([
-      api.get<Doctor[]>("/doctors"),
-      api.get<string[]>("/doctors/specialties"),
-    ])
-      .then(([d, s]) => {
-        setDoctors(d.data);
-        setSpecialties(s.data);
-
-        // If the visitor picked a doctor on the public site before signing in,
-        // open that doctor's full profile automatically.
-        const pendingId = sessionStorage.getItem("pendingDoctorId");
-        if (pendingId) {
-          const match = d.data.find((doc) => doc._id === pendingId);
-          if (match) {
-            setProfile(match);
-            toast.success(`Continue booking with ${match.user.name}`);
-          }
-          sessionStorage.removeItem("pendingDoctorId");
-        }
-      })
-      .catch((err) => toast.error(apiError(err)))
-      .finally(() => setLoading(false));
+    api
+      .get<string[]>("/doctors/specialties")
+      .then((s) => setSpecialties(s.data))
+      .catch((err) => toast.error(apiError(err)));
   }, []);
 
+  // If the visitor picked a doctor on the public site (or in the Symptom Checker) before
+  // coming here, open that doctor's full profile automatically once the list has loaded.
+  useEffect(() => {
+    if (loading) return;
+    const pendingId = sessionStorage.getItem("pendingDoctorId");
+    if (pendingId) {
+      const match = doctors.find((doc) => doc._id === pendingId);
+      if (match) {
+        setProfile(match);
+        toast.success(`Continue booking with ${match.user.name}`);
+      }
+      sessionStorage.removeItem("pendingDoctorId");
+    }
+  }, [loading]);
+
+  // Specialities added or removed by the admin appear without a refresh (the doctor list itself
+  // is refreshed live by useDirectory).
+  useLive(["doctors"], () =>
+    api.get<string[]>("/doctors/specialties").then((s) => setSpecialties(s.data)).catch(() => {})
+  );
+
+  // Filtering happens in the browser: keep doctors matching the chosen speciality AND whose
+  // name or speciality contains the search text (case-insensitive). useMemo recalculates only
+  // when the list or a filter changes.
   const filtered = useMemo(() => {
     return doctors.filter((d) => {
       if (specialty && d.specialty !== specialty) return false;
@@ -77,6 +115,7 @@ export default function BookAppointment() {
         </p>
       </div>
 
+      {/* Search box and speciality dropdown (stacked on phones, side by side from sm:). */}
       <div className="flex flex-col gap-3 sm:flex-row">
         <div className="relative flex-1 sm:max-w-xs">
           <Search size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -99,6 +138,13 @@ export default function BookAppointment() {
         </select>
       </div>
 
+      {/* Use my location / city / sort order. */}
+      <LocationBar dir={dir} />
+
+      {/*
+        Loading skeletons -> "No doctors found" -> grid of doctor cards (1, 2 or 3 columns
+        by screen width).
+      */}
       {loading ? (
         <SkeletonCards count={6} />
       ) : filtered.length === 0 ? (
@@ -141,27 +187,48 @@ export default function BookAppointment() {
                 </span>
               </div>
 
+              {/* Clinic, distance, rating, patients treated and next free slot. */}
+              <div className="mt-3">
+                <DoctorFacts doctor={d} compact />
+              </div>
+
+              {/* line-clamp-2 shows at most two lines of the bio and ends with "…". */}
               {d.bio && <p className="mt-3 line-clamp-2 text-sm text-slate-500">{d.bio}</p>}
 
-              <div className="mt-4 flex gap-2">
-                <button className="btn-primary btn-sm flex-1" onClick={() => setProfile(d)}>
+              {/* mt-auto pushes the buttons to the bottom so cards in a row line up. */}
+              <div className="mt-auto space-y-2 pt-4">
+                <button className="btn-primary btn-sm w-full" onClick={() => setProfile(d)}>
                   <BadgeCheck size={15} /> View Profile
                 </button>
+                <ClinicActions doctor={d} />
               </div>
             </div>
           ))}
         </div>
       )}
 
+      {/* Profile pop-up; closing it (or a successful booking) sets profile back to null. */}
       <Modal open={!!profile} onClose={() => setProfile(null)} size="lg">
-        {profile && <DoctorProfile doctor={profile} onBooked={() => setProfile(null)} />}
+        {profile && <DoctorProfile doctor={profile} me={dir.me} onBooked={() => setProfile(null)} />}
       </Modal>
     </div>
   );
 }
 
+// Shows header (photo, name, speciality, qualification), quick facts, about, languages and the
+// booking form.
 /** Full profile view with all details + an inline booking form. */
-function DoctorProfile({ doctor, onBooked }: { doctor: Doctor; onBooked: () => void }) {
+function DoctorProfile({
+  doctor,
+  me,
+  onBooked,
+}: {
+  doctor: DirectoryDoctor;
+  /** The patient's position, if shared - drawn on the clinic map. */
+  me: LatLng | null;
+  onBooked: () => void;
+}) {
+  const clinicPos = clinicLatLng(doctor);
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -205,6 +272,18 @@ function DoctorProfile({ doctor, onBooked }: { doctor: Doctor; onBooked: () => v
         </div>
       </div>
 
+      {/* Clinic: facts, map (clinic pin + your position) and Directions / Share. */}
+      {(doctor.clinicName || clinicPos) && (
+        <div className="space-y-3 rounded-2xl border border-slate-100 p-4">
+          <h3 className="flex items-center gap-2 text-sm font-bold text-slate-700">
+            <MapPinned size={16} className="text-brand-600" /> Clinic &amp; location
+          </h3>
+          <DoctorFacts doctor={doctor} />
+          {clinicPos && <ClinicMap clinic={clinicPos} me={me} height={200} />}
+          <ClinicActions doctor={doctor} />
+        </div>
+      )}
+
       {doctor.bio && (
         <div>
           <h3 className="mb-1 text-sm font-bold text-slate-700">About</h3>
@@ -233,7 +312,16 @@ function DoctorProfile({ doctor, onBooked }: { doctor: Doctor; onBooked: () => v
   );
 }
 
-function BookingForm({ doctor, onDone }: { doctor: Doctor; onDone: () => void }) {
+/**
+ * Booking form for one doctor.
+ * - Loads the doctor's ACTIVE weekly slots; they also refresh live if the doctor changes them.
+ * - Validation before sending: a slot and a date are required, and the date must fall on the
+ *   slot's weekday (e.g. a Monday slot needs a Monday date). The date picker blocks past dates
+ *   with min={todayISO()}.
+ * - On success the server creates the appointment with status "Requested" and notifies the
+ *   doctor.
+ */
+function BookingForm({ doctor, onDone }: { doctor: DirectoryDoctor; onDone: () => void }) {
   const [slots, setSlots] = useState<Slot[]>([]);
   const [loading, setLoading] = useState(true);
   const [slotId, setSlotId] = useState("");
@@ -247,11 +335,21 @@ function BookingForm({ doctor, onDone }: { doctor: Doctor; onDone: () => void })
       .then((res) => setSlots(res.data))
       .finally(() => setLoading(false));
   }, [doctor._id]);
+  // The doctor's availability updates live while this booking form is open.
+  useLive(["slots"], () =>
+    api.get<Slot[]>(`/slots/doctor/${doctor._id}`).then((res) => setSlots(res.data)).catch(() => {})
+  );
 
+  // dateMismatch is true when the chosen date's weekday differs from the slot's weekday; it
+  // shows a red hint and disables the Confirm button.
   const selectedSlot = slots.find((s) => s._id === slotId);
   const dateMismatch =
     selectedSlot && date && weekdayOf(date) !== selectedSlot.dayOfWeek;
 
+  /**
+   * Sends POST /appointments. If someone else booked the same slot and date first, the server
+   * answers 409 and the error message is shown.
+   */
   async function book(e: React.FormEvent) {
     e.preventDefault();
     if (!slotId || !date) {
@@ -279,6 +377,7 @@ function BookingForm({ doctor, onDone }: { doctor: Doctor; onDone: () => void })
     }
   }
 
+  // Simple messages while slots load or when the doctor has no slots yet.
   if (loading)
     return <div className="py-4 text-center text-sm text-slate-400">Loading slots…</div>;
   if (slots.length === 0)
@@ -293,6 +392,10 @@ function BookingForm({ doctor, onDone }: { doctor: Doctor; onDone: () => void })
       <div>
         <label className="label">Choose a slot</label>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {/*
+            Slot buttons, e.g. "Mon · Morning / 9:00 AM – 9:30 AM"; the selected slot is
+            highlighted.
+          */}
           {slots.map((s) => (
             <button
               type="button"
@@ -313,6 +416,7 @@ function BookingForm({ doctor, onDone }: { doctor: Doctor; onDone: () => void })
       <div>
         <label className="label">
           Date{" "}
+          {/* Hint telling the patient which weekday the date must be. */}
           {selectedSlot && (
             <span className="text-xs font-normal text-slate-400">
               (must be a {DAYS[selectedSlot.dayOfWeek]})

@@ -1,3 +1,11 @@
+/**
+ * pages/doctor/DoctorPrescriptions.tsx - PRESCRIPTIONS page of the DOCTOR portal.
+ *
+ * Lists the doctor's COMPLETED visits, shows whether each already has a prescription, and lets
+ * the doctor add or edit it. Handy feature: while writing, the doctor can reuse a previous
+ * prescription of the SAME patient (e.g. for a repeat visit) with one click.
+ */
+
 import { useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { ClipboardPlus, FileText, History, Pill } from "lucide-react";
@@ -7,12 +15,18 @@ import { EmptyState } from "../../components/ui/EmptyState";
 import { Modal } from "../../components/ui/Modal";
 import { SkeletonList } from "../../components/ui/Skeleton";
 import { formatDate } from "../../lib/format";
+import { useLive } from "../../context/RealtimeContext";
 
+/** Page component. `selected` is the appointment whose editor is open (null = closed). */
 export default function DoctorPrescriptions() {
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<Appointment | null>(null);
 
+  // Keeps the list in sync with changes made elsewhere.
+  useLive(["appointments", "prescriptions"], load);
+
+  /** Fetches all of the doctor's appointments. */
   async function load() {
     try {
       const response = await api.get<Appointment[]>("/appointments/doctor");
@@ -28,6 +42,7 @@ export default function DoctorPrescriptions() {
     void load();
   }, []);
 
+  // Only completed visits can have a prescription.
   const completed = useMemo(
     () => appointments.filter((appointment) => appointment.status === "Completed"),
     [appointments]
@@ -82,6 +97,8 @@ export default function DoctorPrescriptions() {
         {selected && (
           <PrescriptionEditor
             appointment={selected}
+            // Previous prescriptions of the same patient: other completed visits with this
+            // patient that already have a prescription.
             previous={completed.filter(
               (item) => item._id !== selected._id && item.patient?._id === selected.patient?._id && item.prescription
             )}
@@ -96,6 +113,10 @@ export default function DoctorPrescriptions() {
   );
 }
 
+/**
+ * Prescription editor. Clicking a previous prescription's date copies its notes and medicines
+ * into the form, where they can be edited before saving.
+ */
 function PrescriptionEditor({ appointment, previous, onSaved }: {
   appointment: Appointment;
   previous: Appointment[];
@@ -121,6 +142,10 @@ function PrescriptionEditor({ appointment, previous, onSaved }: {
 
   return (
     <form onSubmit={save} className="space-y-4">
+      {/*
+        "Previous prescriptions" box is shown only if this patient has earlier
+        prescriptions.
+      */}
       {previous.length > 0 && (
         <div className="rounded-xl border border-blue-100 bg-blue-50/60 p-3">
           <p className="flex items-center gap-2 text-sm font-semibold text-blue-800"><History size={16} /> Previous prescriptions</p>

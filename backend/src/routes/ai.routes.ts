@@ -1,3 +1,25 @@
+/**
+ * routes/ai.routes.ts - ARTIFICIAL INTELLIGENCE API (mounted at /api/ai), powered by Google
+ * Gemini.
+ *
+ *   POST /symptom-check       AI Symptom Checker: symptoms -> speciality, conditions, urgency,
+ *                             advice + matching doctors from OUR database   (no login needed)
+ *   POST /chat                "Poly" chatbot; answers depend on the user's role (login
+ * optional)
+ *   POST /dashboard-insights  summary + recommendations from clinic statistics (admin only)
+ *   POST /wellness-tip        one short daily health tip (patient home page)
+ *
+ * Design and safety decisions:
+ * - Only the backend talks to Gemini, so the API key (GEMINI_API_KEY) never reaches the
+ *   browser.
+ * - A strict rate limit (30 requests / 10 min per IP, see app.ts) protects the paid AI quota.
+ * - Prompts tell the model never to give a definitive diagnosis; results include a disclaimer.
+ * - The model's answer is never trusted blindly: JSON answers are parsed and checked, unknown
+ *   specialities are mapped to General Medicine, and failures return friendly errors or
+ * fallbacks.
+ * - The dashboard insights send only aggregate numbers - no personal patient data.
+ */
+
 import { Router } from "express";
 import { z } from "zod";
 import { GoogleGenAI } from "@google/genai";
@@ -11,9 +33,11 @@ import { validateBody } from "../middleware/validate";
 import { authenticate, authorize } from "../middleware/auth";
 import { optionalAuth } from "../middleware/optionalAuth";
 import { env } from "../config/env";
+import { listDoctors } from "../utils/doctorDirectory";
 
 const router = Router();
 
+/** The specialities the AI may choose from; must match the clinic's doctors' specialities. */
 const KNOWN_SPECIALTIES = [
   "Cardiology",
   "Dermatology",
@@ -32,10 +56,12 @@ const KNOWN_SPECIALTIES = [
   "Endocrinology",
 ];
 
+/** Request body for the symptom checker: 3 to 2000 characters of symptom text. */
 const symptomSchema = z.object({
   symptoms: z.string().min(3).max(2000),
 });
 
+/** The structured answer we ask Gemini to return for a symptom check. */
 interface Triage {
   specialty: string;
   possibleConditions: string[];
@@ -43,6 +69,7 @@ interface Triage {
   advice: string;
 }
 
+/** One chat message in a conversation (system = instructions, user, assistant). */
 interface LLMMessage {
   role: "system" | "user" | "assistant";
   content: string;
@@ -54,6 +81,9 @@ async function callLLMMessages(messages: LLMMessage[]): Promise<string> {
     throw new ApiError(503, "Gemini API key is not configured");
   }
   
+  // Gemini expects system instructions separately from the conversation, and calls the
+  // assistant role "model" - so the messages are converted below. The request times out after
+  // 30 seconds.
   const ai = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
   let systemInstruction = "";
   const geminiContents = [];
@@ -78,6 +108,9 @@ async function callLLMMessages(messages: LLMMessage[]): Promise<string> {
     return response.text ?? "";
   } catch (err) {
     // Log only the status/model, never provider payloads or credentials.
+    // Translate provider errors into clear messages: 429 = quota/rate limit reached,
+    // 400/401/403 = key or access problem, 404 = model name not available. Provider details and
+    // keys are never logged or returned.
     const status = typeof err === "object" && err !== null && "status" in err
       ? Number(err.status) : undefined;
     console.error("Gemini request failed", { status, model: env.GEMINI_MODEL });
@@ -129,6 +162,9 @@ router.post(
   asyncHandler(async (req, res) => {
     const { symptoms } = req.body as { symptoms: string };
 
+    // PROMPT ENGINEERING: the prompt lists the allowed specialities, demands ONLY a JSON object
+    // with fixed keys, and forbids a definitive diagnosis. This makes the answer
+    // machine-readable and safer.
     const prompt = `You are a careful medical triage assistant for a clinic. The clinic has these specialties: ${KNOWN_SPECIALTIES.join(
       ", "
     )}. Given the patient's symptoms, respond with ONLY a valid minified JSON object (no markdown, no commentary) using exactly these keys: "specialty" (choose the single best match from the list), "possibleConditions" (array of 2-3 short layperson condition names), "urgency" (one of "low", "medium", "high"), "advice" (one short, reassuring sentence; never a definitive diagnosis). Patient symptoms: "${symptoms}".`;
@@ -147,6 +183,8 @@ router.post(
       ) ?? "General Medicine";
 
     // Find matching doctors; fall back to General Medicine, then any.
+    // Link AI to real data: fetch doctors of the suggested speciality. If none exist, fall back
+    // to General Medicine, then to any 3 doctors, so the patient always gets someone to book.
     let doctors = await Doctor.find({ specialty })
       .populate("user", "name")
       .select("specialty experience consultationFee qualification photo user")
@@ -165,6 +203,11 @@ router.post(
       if (doctors.length) specialty = doctors[0].specialty;
     }
 
+    // Add clinic, rating, patients treated and next free slot to each suggested doctor
+    // (utils/doctorDirectory.ts). The AI chose only the speciality; this ranking (top rated
+    // first) is done by our own rules.
+    const rankedDoctors = await listDoctors({ ids: doctors.map((d) => d._id), sort: "rating" });
+
     res.json({
       specialty,
       possibleConditions: triage.possibleConditions,
@@ -172,14 +215,19 @@ router.post(
       advice: triage.advice,
       disclaimer:
         "This is an AI-generated suggestion for guidance only and is not a medical diagnosis. Please consult a qualified doctor.",
-      doctors,
+      doctors: rankedDoctors,
     });
   })
 );
 
 // ---------------------------------------------------------------------------
+/**
+ * optionalAuth: guests can chat too; when a valid token is present the bot knows the user's
+ * role and name. The answer is plain text, which the frontend escapes before displaying.
+ */
 // POST /api/ai/chat  -> role-aware assistant (works for guests and all roles)
 // ---------------------------------------------------------------------------
+/** Chat request: the recent conversation (1-20 messages, each up to 2000 characters). */
 const chatSchema = z.object({
   messages: z
     .array(
@@ -192,8 +240,16 @@ const chatSchema = z.object({
     .max(20),
 });
 
+/**
+ * Fixed clinic information given to the chatbot so it answers questions about timings, contact
+ * and processes correctly instead of inventing them.
+ */
 const CLINIC_FACTS = `Clinic: Polyclinic, a modern multi-specialty clinic. Hours: Mon-Sat 9:00 AM - 8:00 PM. Phone: +91 98765 43210. Email: care@polyclinic.com. Address: 123 Health Avenue, MG Road, Bengaluru. Booking is online: choose a doctor and an available slot. Payment is after the consultation (bill generated when the doctor completes the visit). Patients can cancel from 'My Appointments'. Digital prescriptions are provided after visits. There is also an AI Symptom Checker that suggests the right specialty.`;
 
+/**
+ * Builds the chatbot's instructions: personality and safety rules + clinic facts + live list of
+ * doctors/specialities + role-specific guidance (guest, patient, doctor, admin).
+ */
 function systemPromptFor(role: string, name: string | undefined, context: string): string {
   const base = `You are "Poly", the friendly virtual assistant for Polyclinic. Be concise, warm and helpful. Use short paragraphs or bullet points. Never give a definitive medical diagnosis — for medical concerns, suggest the AI Symptom Checker or booking a doctor. ${CLINIC_FACTS} ${context}`;
 
@@ -238,6 +294,7 @@ router.post(
 // ---------------------------------------------------------------------------
 // POST /api/ai/dashboard-insights -> AI-written, data-driven admin insights
 // ---------------------------------------------------------------------------
+/** Weekday names used to find the busiest day. */
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 router.post(
@@ -288,6 +345,8 @@ router.post(
     const totalDecided = status.Completed + status.Cancelled;
     const cancellationRate = totalDecided ? Math.round((status.Cancelled / totalDecided) * 100) : 0;
 
+    // PRIVACY: only these aggregate numbers are sent to Gemini - no names, phones or medical
+    // details.
     const metrics = {
       totalPatients: patientCount,
       totalDoctors: doctors.length,
@@ -339,6 +398,7 @@ router.post(
   })
 );
 
+/** If Gemini fails, a fixed tip is returned, so the patient home page never shows an error. */
 // POST /api/ai/wellness-tip -> one short, friendly wellness tip (for patient home)
 router.post(
   "/wellness-tip",

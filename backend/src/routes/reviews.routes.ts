@@ -1,7 +1,18 @@
+/**
+ * routes/reviews.routes.ts - REVIEWS API (mounted at /api/reviews).
+ *
+ *   GET  /      all reviews (any logged-in user)
+ *   GET  /mine  the patient's own reviews
+ *   POST /      a patient posts a review; the name is copied from their account
+ * Middleware used in routes: authenticate (logged in), authorize(role) (allowed role),
+ * validateBody (input rules), asyncHandler (error forwarding), publish (live updates).
+ */
+
 import { Router } from "express";
 import { Review } from "../models/Review";
 import { User } from "../models/User";
 import { asyncHandler } from "../utils/asyncHandler";
+import { publish } from "../utils/realtime";
 import { ApiError } from "../utils/ApiError";
 import { authenticate, authorize } from "../middleware/auth";
 import { validateBody } from "../middleware/validate";
@@ -49,6 +60,7 @@ router.post(
       comment: req.body.comment,
       treatmentFor: req.body.treatmentFor,
     });
+    publish(["reviews"], { all: true });
     res.status(201).json(review);
   })
 );

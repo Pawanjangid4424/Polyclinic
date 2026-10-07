@@ -1,13 +1,31 @@
+/**
+ * routes/bills.routes.ts - BILLS API (mounted at /api/bills).
+ *
+ *   GET   /mine     the patient's bills (with appointment, doctor and slot)
+ *   GET   /         all bills (admin)
+ *   PATCH /:id/pay  mark a bill as paid (simulated payment - no real payment gateway)
+ * Bills themselves are created automatically in appointments.routes.ts when a visit is
+ * completed.
+ * Middleware used in routes: authenticate (logged in), authorize(role) (allowed role),
+ * validateBody (input rules), asyncHandler (error forwarding), publish (live updates).
+ */
+
 import { Router } from "express";
 import { Bill } from "../models/Bill";
 import { Appointment } from "../models/Appointment";
 import { asyncHandler } from "../utils/asyncHandler";
+import { publish } from "../utils/realtime";
 import { ApiError } from "../utils/ApiError";
 import { authenticate, authorize } from "../middleware/auth";
 import { resolveDoctorByUser } from "../utils/resolveDoctor";
 
 const router = Router();
 
+/**
+ * Bills do not store the patient directly, so first find the patient's appointment ids, then
+ * the bills of those appointments ($in = "any of these ids"). Nested populate loads appointment
+ * -> doctor -> user.
+ */
 // GET /api/bills/mine -> patient's bills (with appointment + doctor info)
 router.get(
   "/mine",
@@ -48,6 +66,11 @@ router.get(
   })
 );
 
+/**
+ * Checks: a patient may only pay their own bill, doctors may not mark bills as paid, and a bill
+ * cannot be paid twice. Then status = paid with the payment time; the patient and admins
+ * refresh live.
+ */
 // PATCH /api/bills/:id/pay -> patient pays their bill (mock payment)
 router.patch(
   "/:id/pay",
@@ -70,6 +93,7 @@ router.patch(
     bill.status = "paid";
     bill.paidAt = new Date();
     await bill.save();
+    publish(["bills", "patients"], { users: [appt.patient], roles: ["admin"] });
     res.json(bill);
   })
 );

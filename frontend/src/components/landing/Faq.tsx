@@ -1,6 +1,17 @@
+/**
+ * components/landing/Faq.tsx - FREQUENTLY ASKED QUESTIONS accordion.
+ *
+ * Clicking a question opens its answer and closes the previously open one (only one is open at
+ * a time). The first question is open by default.
+ */
+
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
 
+/**
+ * Questions and answers; they describe how the clinic's booking, billing and prescriptions
+ * work.
+ */
 const FAQS = [
   {
     q: "How do I book an appointment?",
@@ -28,6 +39,7 @@ const FAQS = [
   },
 ];
 
+/** `open` holds the index of the open question, or null when all are closed. */
 export function Faq() {
   const [open, setOpen] = useState<number | null>(0);
 
@@ -53,6 +65,9 @@ export function Faq() {
               />
             </button>
             <div
+              // Smooth open/close animation trick: a CSS grid row animates from 0fr (zero
+              // height) to 1fr (full height). The inner div has overflow-hidden so the text is
+              // clipped while closed.
               className="grid transition-all duration-300 ease-out"
               style={{
                 gridTemplateRows: isOpen ? "1fr" : "0fr",

@@ -1,3 +1,11 @@
+/**
+ * routes/admin.routes.ts - ADMIN PATIENT RECORDS API (mounted at /api/admin).
+ *
+ *   GET /patients  every patient with visit statistics, dues and FOLLOW-UP status (admin only)
+ * Middleware used in routes: authenticate (logged in), authorize(role) (allowed role),
+ * validateBody (input rules), asyncHandler (error forwarding), publish (live updates).
+ */
+
 import { Router } from "express";
 import { User } from "../models/User";
 import { Appointment } from "../models/Appointment";
@@ -10,6 +18,7 @@ const router = Router();
 function todayStr(): string {
   return new Date().toISOString().slice(0, 10);
 }
+/** Number of whole days between two YYYY-MM-DD dates. */
 function daysBetween(a: string, b: string): number {
   return Math.round(
     (new Date(`${b}T00:00:00`).getTime() - new Date(`${a}T00:00:00`).getTime()) /
@@ -17,6 +26,12 @@ function daysBetween(a: string, b: string): number {
   );
 }
 
+/**
+ * Loads patients, appointments and bills in parallel, then computes per patient: visits,
+ * last visit, next upcoming appointment, unpaid dues (via a Map from appointment id to amount
+ * for fast lookup) and follow-up status: "new" (no completed visit), "due" (last visit more
+ * than 90 days ago) or "active". Records are sorted due -> new -> active.
+ */
 // GET /api/admin/patients -> patient records with visit stats + follow-up status
 router.get(
   "/patients",

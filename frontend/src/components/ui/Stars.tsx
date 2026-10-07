@@ -1,5 +1,11 @@
+/** components/ui/Stars.tsx - star rating components used for patient reviews. */
+
 import { Star } from "lucide-react";
 
+/**
+ * Read-only rating: draws 5 stars and fills the first `value` stars in amber (`i < value`); the
+ * rest stay grey.
+ */
 export function Stars({ value, size = 16 }: { value: number; size?: number }) {
   return (
     <div className="flex gap-0.5">
@@ -30,6 +36,7 @@ export function StarInput({
         <button
           key={i}
           type="button"
+          // i starts at 0, so the first star gives a rating of 1.
           onClick={() => onChange(i + 1)}
           className="transition hover:scale-110"
           aria-label={`${i + 1} star`}

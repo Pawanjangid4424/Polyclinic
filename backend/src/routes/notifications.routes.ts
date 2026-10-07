@@ -1,3 +1,14 @@
+/**
+ * routes/notifications.routes.ts - NOTIFICATIONS API (mounted at /api/notifications).
+ *
+ *   GET   /          the user's latest 40 notifications + the unread count + REMINDERS
+ *   PATCH /read-all  mark all of the user's notifications as read
+ * Reminders are not stored: they are calculated on every request from the user's appointments
+ * that are scheduled for today or tomorrow.
+ * Middleware used in routes: authenticate (logged in), authorize(role) (allowed role),
+ * validateBody (input rules), asyncHandler (error forwarding), publish (live updates).
+ */
+
 import { Router } from "express";
 import { Notification } from "../models/Notification";
 import { Appointment } from "../models/Appointment";
@@ -7,12 +18,14 @@ import { authenticate } from "../middleware/auth";
 
 const router = Router();
 
+/** Date as YYYY-MM-DD, shifted by a number of days (0 = today, 1 = tomorrow). */
 function isoDate(offsetDays = 0): string {
   const d = new Date();
   d.setDate(d.getDate() + offsetDays);
   return d.toISOString().slice(0, 10);
 }
 
+/** Formats a date for the reminder text. */
 function fmtDate(date: string): string {
   return new Date(`${date}T00:00:00`).toLocaleDateString("en-IN", {
     weekday: "short",
@@ -21,6 +34,11 @@ function fmtDate(date: string): string {
   });
 }
 
+/**
+ * Stored notifications and the unread count are fetched in parallel (Promise.all). Patients get
+ * reminders for CONFIRMED appointments today/tomorrow; doctors for requested or confirmed ones.
+ * Reminders are put first in the list.
+ */
 // GET /api/notifications -> stored notifications + dynamic reminders + unread count
 router.get(
   "/",

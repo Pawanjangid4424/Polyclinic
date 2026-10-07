@@ -1,8 +1,20 @@
+/**
+ * middleware/auth.ts - AUTHENTICATION and AUTHORIZATION middleware.
+ *
+ * Middleware are functions that run before the route handler and can stop a request.
+ * - authenticate      : "Who are you?"  - requires a valid JWT and attaches the user to
+ *   req.user
+ * - authorize(roles)  : "Are you allowed?" - allows only the listed roles
+ * Typical route: router.get("/", authenticate, authorize("admin"), handler)
+ * Missing/invalid token -> 401 Unauthorized; wrong role -> 403 Forbidden.
+ */
+
 import { Request, Response, NextFunction } from "express";
 import { verifyToken } from "../utils/jwt";
 import { ApiError } from "../utils/ApiError";
 import { Role } from "../config/constants";
 
+/** The logged-in user's details, taken from the verified token. */
 export interface AuthUser {
   id: string;
   role: Role;
@@ -10,6 +22,8 @@ export interface AuthUser {
 }
 
 // Augment Express Request with the authenticated user.
+// TypeScript: add the optional `user` property to Express's Request type so routes can use
+// req.user.
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
   namespace Express {
@@ -29,6 +43,7 @@ export function authenticate(
   if (!header || !header.startsWith("Bearer ")) {
     throw new ApiError(401, "Authentication required");
   }
+  // Remove the "Bearer " prefix (7 characters) to get the token itself.
   const token = header.slice(7);
   try {
     const payload = verifyToken(token);

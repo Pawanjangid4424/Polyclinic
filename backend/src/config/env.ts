@@ -1,7 +1,19 @@
+/**
+ * config/env.ts - reads the SETTINGS from environment variables (.env file).
+ *
+ * dotenv.config() loads backend/.env into process.env. Secrets such as the database password,
+ * JWT secret and Gemini API key live in .env, which is never committed to git. Each value has
+ * a safe default for local development so the app can start without any configuration.
+ */
+
 import dotenv from "dotenv";
 
 dotenv.config();
 
+/**
+ * All settings in one typed object. NOTE: in production JWT_SECRET must be set to a long random
+ * value - the default is only for development.
+ */
 export const env = {
   MONGODB_URI: process.env.MONGODB_URI || "",
   JWT_SECRET: process.env.JWT_SECRET || "dev-secret-change-me",

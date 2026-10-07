@@ -1,3 +1,11 @@
+/**
+ * lib/specialities.ts - the list of the clinic's 15 medical SPECIALITIES.
+ *
+ * Used by the landing page and the speciality slider to show each speciality with an icon,
+ * a short description and a colour. `tone` is a pair of Tailwind classes: a light background
+ * colour and a matching text colour for the icon badge.
+ */
+
 import {
   HeartPulse,
   Sparkles,
@@ -17,6 +25,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+/** Shape of one speciality card. */
 export interface Speciality {
   name: string;
   icon: LucideIcon;
@@ -24,6 +33,7 @@ export interface Speciality {
   tone: string;
 }
 
+/** The names must match the speciality names stored for doctors in the database. */
 export const SPECIALITIES: Speciality[] = [
   { name: "Cardiology", icon: HeartPulse, description: "Heart check-ups, ECG, angioplasty and complete cardiac care.", tone: "bg-rose-50 text-rose-600" },
   { name: "Dermatology", icon: Sparkles, description: "Skin, hair and cosmetology treatments including laser therapy.", tone: "bg-amber-50 text-amber-600" },

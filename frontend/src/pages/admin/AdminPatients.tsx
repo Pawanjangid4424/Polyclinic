@@ -1,3 +1,15 @@
+/**
+ * pages/admin/AdminPatients.tsx - PATIENT RECORDS page of the ADMIN console.
+ *
+ * Shows every registered patient with contact details, number of completed visits, last visit
+ * date, unpaid dues and a FOLLOW-UP status calculated by the backend:
+ * - "new"    : the patient has no completed visit yet,
+ * - "due"    : the last visit was more than 90 days ago -> a good time to recommend a check-up,
+ * - "active" : visited within the last 90 days.
+ * Four summary tiles, an alert for patients due for follow-up, filter chips, and a card layout
+ * on phones / table layout on desktop.
+ */
+
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { Users, BellRing, UserPlus, Activity, Phone, Mail } from "lucide-react";
@@ -6,32 +18,45 @@ import type { AdminPatientsResponse, AdminPatient } from "../../api/types";
 import { SkeletonList } from "../../components/ui/Skeleton";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { inr, formatDate } from "../../lib/format";
+import { useLive } from "../../context/RealtimeContext";
 
+/** Badge colour and label for each follow-up status. */
 const FOLLOW: Record<string, { cls: string; label: string }> = {
   due: { cls: "bg-rose-50 text-rose-700 ring-rose-200", label: "Due for follow-up" },
   new: { cls: "bg-blue-50 text-blue-700 ring-blue-200", label: "New patient" },
   active: { cls: "bg-emerald-50 text-emerald-700 ring-emerald-200", label: "Active" },
 };
 
+/** Filter chips; FILTER_LABEL maps the internal value to the text shown on the chip. */
 const FILTERS = ["All", "due", "new", "active"] as const;
 const FILTER_LABEL: Record<string, string> = { All: "All", due: "Due", new: "New", active: "Active" };
 
+/** Page component. */
 export default function AdminPatients() {
   const [data, setData] = useState<AdminPatientsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>("All");
 
-  useEffect(() => {
-    api
+  /** Fetches the summary counts and the patient records (admin-only API). */
+  function load() {
+    return api
       .get<AdminPatientsResponse>("/admin/patients")
       .then((r) => setData(r.data))
       .catch((e) => toast.error(apiError(e)))
       .finally(() => setLoading(false));
+  }
+
+  useEffect(() => {
+    load();
   }, []);
+  // New registrations, visits and payments change these numbers, so the page refreshes on those
+  // events.
+  useLive(["patients", "appointments", "bills"], load);
 
   if (loading) return <SkeletonList rows={5} />;
   if (!data) return null;
 
+  // Patients matching the selected follow-up filter.
   const visible =
     filter === "All" ? data.records : data.records.filter((r) => r.followUp === filter);
 
@@ -52,6 +77,7 @@ export default function AdminPatients() {
         <Stat icon={Activity} label="Active" value={data.summary.active} tone="bg-emerald-50 text-emerald-600" />
       </div>
 
+      {/* Highlight box shown only when some patients are due for a follow-up. */}
       {data.summary.due > 0 && (
         <div className="flex items-start gap-2 rounded-xl border border-rose-100 bg-rose-50 px-3 py-3 text-sm text-rose-700 sm:px-4">
           <BellRing size={16} className="mt-0.5 shrink-0" />
@@ -83,6 +109,7 @@ export default function AdminPatients() {
         <EmptyState icon={Users} title="No patients here" message="Nothing matches this filter." />
       ) : (
         <>
+          {/* Phone layout: cards. Desktop layout (md:block): table. */}
           <div className="space-y-3 md:hidden">
             {visible.map((p) => <PatientCard key={p._id} p={p} />)}
           </div>
@@ -111,11 +138,16 @@ export default function AdminPatients() {
   );
 }
 
+/**
+ * Mobile card for one patient (name, age/sex, follow-up badge, phone, email, visits, last
+ * visit, dues).
+ */
 function PatientCard({ p }: { p: AdminPatient }) {
   const f = FOLLOW[p.followUp];
   return <article className="card space-y-3"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="truncate font-bold text-slate-800">{p.name}</p><p className="text-xs capitalize text-slate-400">{p.age ? `${p.age} yrs` : "Age not added"}{p.gender ? ` · ${p.gender}` : ""}</p></div><span className={`badge shrink-0 ring-1 ${f.cls}`}>{f.label}</span></div><div className="space-y-1 border-t border-slate-100 pt-3"><p className="flex items-center gap-2 break-all text-xs text-slate-500"><Phone size={13} className="shrink-0" />{p.phone ?? "—"}</p><p className="flex items-center gap-2 break-all text-xs text-slate-500"><Mail size={13} className="shrink-0" />{p.email}</p></div><div className="grid grid-cols-3 gap-2 text-xs"><div><p className="text-slate-400">Visits</p><p className="font-bold text-slate-700">{p.totalVisits}</p></div><div><p className="text-slate-400">Last visit</p><p className="font-semibold text-slate-700">{p.lastVisit ? formatDate(p.lastVisit) : "Never"}</p></div><div><p className="text-slate-400">Dues</p><p className={p.dues > 0 ? "font-bold text-amber-600" : "text-slate-500"}>{p.dues > 0 ? inr(p.dues) : "—"}</p></div></div></article>;
 }
 
+/** Desktop table row for one patient; dues are highlighted in amber when greater than zero. */
 function PatientRow({ p }: { p: AdminPatient }) {
   const f = FOLLOW[p.followUp];
   return (
@@ -154,6 +186,7 @@ function PatientRow({ p }: { p: AdminPatient }) {
   );
 }
 
+/** Summary tile with an icon, a label and a number. */
 function Stat({
   icon: Icon,
   label,

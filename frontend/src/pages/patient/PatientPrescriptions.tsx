@@ -1,3 +1,13 @@
+/**
+ * pages/patient/PatientPrescriptions.tsx - MY PRESCRIPTIONS page for patients.
+ *
+ * Lists the digital prescriptions written by doctors for the patient's completed visits and
+ * lets
+ * the patient download/print each one as a PDF. Prescriptions arrive together with the
+ * patient's
+ * appointments (each appointment may contain a `prescription`).
+ */
+
 import { useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { Download, FileText, Pill, Stethoscope } from "lucide-react";
@@ -6,11 +16,25 @@ import type { Appointment } from "../../api/types";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { SkeletonList } from "../../components/ui/Skeleton";
 import { formatDate } from "../../lib/format";
+import { useLive } from "../../context/RealtimeContext";
 
+/**
+ * SECURITY: replaces the characters & < > " ' with HTML entities. The prescription text is
+ * inserted into an HTML page below, so escaping prevents any text from being treated as HTML or
+ * script (XSS protection).
+ */
 function escapeHtml(value: string) {
   return value.replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" })[character] ?? character);
 }
 
+/**
+ * Creates a printable prescription without any PDF library:
+ * 1. opens a new browser window (pop-ups must be allowed),
+ * 2. writes a small HTML page with inline CSS styles into it (clinic name, patient, doctor,
+ *    date, clinical notes, medicines),
+ * 3. opens the browser's Print dialog, where the user can choose "Save as PDF".
+ * The @media print rule hides the button and border when printing.
+ */
 function downloadPrescription(appointment: Appointment) {
   if (!appointment.prescription) return;
   const doctor = appointment.doctor?.user?.name ?? "Doctor";
@@ -37,17 +61,27 @@ function downloadPrescription(appointment: Appointment) {
   setTimeout(() => popup.print(), 300);
 }
 
+/** Page component. */
 export default function PatientPrescriptions() {
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    api.get<Appointment[]>("/appointments/mine")
+  /** Loads the patient's appointments (each may include a prescription). */
+  function load() {
+    return api.get<Appointment[]>("/appointments/mine")
       .then((response) => setAppointments(response.data))
       .catch((error) => toast.error(apiError(error)))
       .finally(() => setLoading(false));
-  }, []);
+  }
 
+  useEffect(() => {
+    load();
+  }, []);
+  // A new or edited prescription appears automatically, without refreshing the page.
+  useLive(["prescriptions", "appointments"], load);
+
+  // Keep only appointments that have a prescription. useMemo recalculates this only when
+  // `appointments` changes.
   const prescriptions = useMemo(() => appointments.filter((appointment) => appointment.prescription), [appointments]);
   if (loading) return <SkeletonList rows={4} />;
 
@@ -61,6 +95,8 @@ export default function PatientPrescriptions() {
       {prescriptions.length === 0 ? (
         <EmptyState icon={FileText} title="No prescriptions yet" message="Your digital prescriptions will appear here after your doctor adds them." />
       ) : (
+        // One card per prescription: doctor, speciality, date, clinical notes, medicines and
+        // a download button. Two columns on extra-large screens.
         <div className="grid gap-4 xl:grid-cols-2">
           {prescriptions.map((appointment) => (
             <article key={appointment._id} className="card flex flex-col gap-4">

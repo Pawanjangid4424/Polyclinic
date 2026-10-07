@@ -1,3 +1,15 @@
+/**
+ * middleware/rateLimit.ts - RATE LIMITING (protection against abuse).
+ *
+ * Each limiter counts requests per IP address within a time window; once the limit is reached
+ * the client receives HTTP 429 "Too Many Requests" with a friendly message until the window
+ * ends.
+ * Three limiters with different strictness:
+ * - aiLimiter            : AI routes (each request costs Gemini quota)
+ * - passwordResetLimiter : forgot-password (prevents guessing mobile numbers)
+ * - apiLimiter           : the whole API (general backstop)
+ */
+
 import rateLimit from "express-rate-limit";
 
 /**
@@ -12,6 +24,18 @@ export const aiLimiter = rateLimit({
   message: {
     message: "You've sent a lot of AI requests. Please wait a few minutes and try again.",
   },
+});
+
+/**
+ * Strict limiter for password reset — the email + mobile check could otherwise
+ * be brute-forced by guessing phone numbers.
+ */
+export const passwordResetLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 5, // 5 reset attempts per IP per window
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: "Too many password reset attempts. Please try again after 15 minutes." },
 });
 
 /**

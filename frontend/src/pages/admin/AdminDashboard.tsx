@@ -1,3 +1,19 @@
+/**
+ * pages/admin/AdminDashboard.tsx - the ADMIN DASHBOARD (first page of the admin console).
+ *
+ * Sections:
+ * 1. Smart Insights - a short analysis and recommendations written by Google Gemini from the
+ *    clinic's statistics (e.g. busiest weekday, cancellation rate). Refreshed with its button.
+ * 2. Six statistic cards - patients, doctors, appointments, today's appointments, collected
+ *    revenue and pending dues.
+ * 3. Two charts drawn with the Recharts library:
+ *    - a donut (pie) chart of appointments by status,
+ *    - a bar chart of the 5 most demanded specialities.
+ * 4. The 8 most recent appointments (cards on phones, a table on larger screens).
+ * All numbers are calculated by the backend with MongoDB aggregation queries and refresh live
+ * whenever an appointment, bill, doctor or patient changes.
+ */
+
 import { useEffect, useState } from "react";
 import {
   BarChart,
@@ -30,7 +46,9 @@ import { Spinner } from "../../components/Spinner";
 import { StatCard } from "../../components/ui/StatCard";
 import { StatusBadge } from "../../components/StatusBadge";
 import { formatDate, inr } from "../../lib/format";
+import { useLive } from "../../context/RealtimeContext";
 
+/** Chart colours for each status (same colours as the status badges). */
 const STATUS_COLORS: Record<string, string> = {
   Requested: "#f59e0b",
   Confirmed: "#3b82f6",
@@ -38,21 +56,32 @@ const STATUS_COLORS: Record<string, string> = {
   Cancelled: "#ef4444",
 };
 
+/** Page component. */
 export default function AdminDashboard() {
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    api
+  /** Fetches all dashboard numbers in one request (GET /dashboard). */
+  function load() {
+    return api
       .get<DashboardData>("/dashboard")
       .then((res) => setData(res.data))
       .catch((err) => toast.error(apiError(err)))
       .finally(() => setLoading(false));
+  }
+
+  useEffect(() => {
+    load();
   }, []);
+  // Live totals and charts. The AI insights panel is refreshed manually so live
+  // updates don't spend Gemini quota.
+  useLive(["appointments", "bills", "doctors", "patients"], load);
 
   if (loading) return <Spinner label="Loading dashboard…" />;
   if (!data) return null;
 
+  // Convert { Requested: 3, Confirmed: 5, ... } into [{ name, value }, ...] as Recharts
+  // expects, and hide statuses with 0 so the pie has no empty slices.
   const statusData = Object.entries(data.statusBreakdown)
     .map(([name, value]) => ({ name, value }))
     .filter((d) => d.value > 0);
@@ -64,8 +93,13 @@ export default function AdminDashboard() {
         <p className="text-sm text-slate-500">A live overview of your clinic's operations.</p>
       </div>
 
+      {/* AI insights panel (component defined at the bottom of this file). */}
       <SmartInsights />
 
+      {/*
+        Statistic cards: 1 column on very small phones, 2 from 420px, 3 on laptops, 6 in one
+        row on large screens. `delay` staggers their entrance animation.
+      */}
       <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         <StatCard label="Patients" value={data.totals.patients} icon={Users} tone="blue" delay={0} />
         <StatCard label="Doctors" value={data.totals.doctors} icon={Stethoscope} tone="brand" delay={50} />
@@ -81,6 +115,8 @@ export default function AdminDashboard() {
           {statusData.length === 0 ? (
             <p className="py-16 text-center text-sm text-slate-400">No data yet.</p>
           ) : (
+            // Donut chart: ResponsiveContainer resizes the chart to its card; innerRadius turns
+            // the pie into a donut; each <Cell> gets its status colour.
             <ResponsiveContainer width="100%" height={240}>
               <PieChart>
                 <Pie
@@ -108,6 +144,9 @@ export default function AdminDashboard() {
           {data.topSpecialties.length === 0 ? (
             <p className="py-16 text-center text-sm text-slate-400">No appointment data yet.</p>
           ) : (
+            // Bar chart: X axis = speciality names (slightly rotated so long names fit), Y axis
+            // = number of appointments (whole numbers only); radius rounds the top corners of
+            // the bars.
             <ResponsiveContainer width="100%" height={240}>
               <BarChart data={data.topSpecialties} margin={{ top: 10 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
@@ -128,6 +167,7 @@ export default function AdminDashboard() {
         </div>
       </div>
 
+      {/* Recent appointments: cards on phones (md:hidden) and a table from the md breakpoint. */}
       <div className="card p-0">
         <h3 className="px-5 pt-5 font-bold text-slate-700">Recent appointments</h3>
         <div className="mt-3 space-y-2 px-3 pb-3 md:hidden">
@@ -166,6 +206,13 @@ export default function AdminDashboard() {
   );
 }
 
+/**
+ * SmartInsights - calls POST /ai/dashboard-insights. The backend computes the statistics,
+ * sends only these numbers (no personal patient data) to Gemini and returns a summary plus
+ * recommendations. If Gemini is unavailable, the backend returns a template-based summary
+ * instead, so this panel never breaks. It is not refreshed live (to save AI quota); the admin
+ * can regenerate it with the Refresh button.
+ */
 /** AI-written, data-driven insights paragraph + recommendations. */
 function SmartInsights() {
   const [data, setData] = useState<DashboardInsights | null>(null);
@@ -210,6 +257,10 @@ function SmartInsights() {
         </button>
       </div>
 
+      {/*
+        While generating: three grey skeleton lines; then the summary and the list of
+        recommendations.
+      */}
       {loading ? (
         <div className="mt-4 space-y-2">
           <div className="skeleton h-4 w-full" />

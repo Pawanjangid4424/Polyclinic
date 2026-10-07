@@ -1,3 +1,14 @@
+/**
+ * routes/public.routes.ts - PUBLIC API for the landing page (mounted at /api/public).
+ * NO login is required, so these routes return only non-sensitive information.
+ *
+ *   GET /doctors      doctors for the "Find a Doctor" carousel (name only from the user
+ * account)
+ *   GET /specialties  list of specialities
+ *   GET /reviews      the 30 newest testimonials
+ *   GET /stats        counts: doctors, patients, specialities, reviews
+ */
+
 import { Router } from "express";
 import { Doctor } from "../models/Doctor";
 import { Review } from "../models/Review";

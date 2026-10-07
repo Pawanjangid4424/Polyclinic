@@ -1,19 +1,39 @@
+/**
+ * components/landing/SpecialitySlider.tsx - "Our Specialities" section of the landing page.
+ *
+ * Desktop (md and up): three columns - an intro text, one large FEATURED card, and an endlessly
+ * scrolling MARQUEE of smaller cards. Hovering or focusing a small card makes it the featured
+ * one.
+ * Mobile: a horizontal list of large cards that snaps to each card while swiping.
+ */
+
 import { useState } from "react";
 import { SPECIALITIES, type Speciality } from "../../lib/specialities";
 import { SPECIALITY_IMAGE } from "../../lib/landingImages";
 
 const SECTION_COPY = "Comprehensive care across a wide range of medical specialities, delivered by experienced doctors.";
 
+/**
+ * Remembers which speciality is featured (`activeName`); the first speciality is featured by
+ * default.
+ */
 export function SpecialitySlider() {
   const [activeName, setActiveName] = useState(SPECIALITIES[0].name);
   const active = SPECIALITIES.find((item) => item.name === activeName) ?? SPECIALITIES[0];
 
   return (
     <div>
+      {/* Desktop layout - hidden on phones (`hidden md:grid`). */}
       <div className="hidden min-h-[480px] items-stretch gap-6 md:grid md:grid-cols-[0.82fr_1.12fr_1.65fr]">
         <SectionIntro />
         <FeaturedCard speciality={active} />
 
+        {/*
+          Endless marquee: the card list is rendered TWICE in a row and the CSS animation
+          `speciality-marquee-track` (index.css) moves the row by exactly one copy, so the
+          loop looks seamless. It pauses while hovered or focused. The second copy is
+          aria-hidden and not keyboard-focusable to avoid duplicates for screen readers.
+        */}
         <div className="group/marquee min-w-0 overflow-hidden">
           <div className="speciality-marquee-track flex h-[480px] w-max gap-4 group-hover/marquee:[animation-play-state:paused] focus-within:[animation-play-state:paused]">
             {[0, 1].map((set) => (
@@ -33,6 +53,10 @@ export function SpecialitySlider() {
         </div>
       </div>
 
+      {/*
+        Mobile layout: horizontal scroll with snap points (snap-x snap-mandatory); the
+        scrollbar is hidden for a cleaner look.
+      */}
       <div className="md:hidden">
         <SectionIntro />
         <div className="-mx-4 mt-7 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -46,6 +70,7 @@ export function SpecialitySlider() {
   );
 }
 
+/** Heading and description text of the section. */
 function SectionIntro() {
   return (
     <div className="flex flex-col justify-center py-6 md:pr-5">
@@ -57,6 +82,10 @@ function SectionIntro() {
   );
 }
 
+/**
+ * Large card with the speciality image, icon, name and description. key={speciality.name} on
+ * the image restarts the fade-in when the featured speciality changes.
+ */
 function FeaturedCard({ speciality, mobile = false }: { speciality: Speciality; mobile?: boolean }) {
   const Icon = speciality.icon;
   return (
@@ -81,6 +110,7 @@ function FeaturedCard({ speciality, mobile = false }: { speciality: Speciality; 
   );
 }
 
+/** Small marquee card; hovering, focusing or clicking it makes it the featured speciality. */
 function CompactCard({ speciality, active, onActivate, tabIndex }: {
   speciality: Speciality;
   active: boolean;
@@ -99,6 +129,10 @@ function CompactCard({ speciality, active, onActivate, tabIndex }: {
       aria-label={`${speciality.name}: ${speciality.description}`}
     >
       <div className="relative min-h-0 flex-1 overflow-hidden bg-slate-100">
+        {/*
+          A blurred, enlarged copy of the image fills the background, so the sharp image
+          (object-contain) never leaves empty bars around it.
+        */}
         <img
           src={SPECIALITY_IMAGE[speciality.name]}
           alt=""

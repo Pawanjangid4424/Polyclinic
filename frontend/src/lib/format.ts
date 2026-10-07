@@ -1,3 +1,14 @@
+/**
+ * Weekday names; the index matches JavaScript's Date.getDay() and the slot's dayOfWeek (0 =
+ * Sunday).
+ */
+/**
+ * lib/format.ts - small HELPER FUNCTIONS for displaying dates, times and money.
+ *
+ * They are kept in one file so every page formats values the same way (Indian format "en-IN",
+ * Indian Rupees, 12-hour time).
+ */
+
 export const DAYS = [
   "Sunday",
   "Monday",
@@ -8,8 +19,10 @@ export const DAYS = [
   "Saturday",
 ];
 
+/** Short weekday names for compact tables. */
 export const DAYS_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
+/** Formats a number as Indian Rupees without decimals, e.g. 1500 -> "₹1,500". */
 export function inr(amount: number): string {
   return new Intl.NumberFormat("en-IN", {
     style: "currency",
@@ -18,6 +31,10 @@ export function inr(amount: number): string {
   }).format(amount);
 }
 
+/**
+ * Formats a "YYYY-MM-DD" date as e.g. "Mon, 5 Oct 2026". The time T00:00:00 is added so the
+ * date is read in local time, not UTC (otherwise it could shift by one day).
+ */
 export function formatDate(date: string): string {
   // date is "YYYY-MM-DD"
   const d = new Date(`${date}T00:00:00`);
@@ -29,6 +46,10 @@ export function formatDate(date: string): string {
   });
 }
 
+/**
+ * Formats a full timestamp (ISO string) as e.g. "5 Oct, 09:30 am"; used for notifications and
+ * notices.
+ */
 export function formatDateTime(iso: string): string {
   return new Date(iso).toLocaleString("en-IN", {
     day: "numeric",
@@ -38,6 +59,8 @@ export function formatDateTime(iso: string): string {
   });
 }
 
+// toISOString() always returns UTC, so we first shift the time by the timezone offset to get
+// the correct LOCAL date.
 /** Today's date as YYYY-MM-DD (local). */
 export function todayISO(): string {
   const d = new Date();
@@ -50,6 +73,10 @@ export function weekdayOf(date: string): number {
   return new Date(`${date}T00:00:00`).getDay();
 }
 
+/**
+ * Converts 24-hour "HH:mm" to 12-hour format, e.g. "14:30" -> "2:30 PM". `hours % 12 || 12`
+ * turns 0 and 12 into 12.
+ */
 export function formatTime12(time?: string): string {
   if (!time) return "—";
   const [hoursText, minutes = "00"] = time.split(":");
@@ -58,6 +85,7 @@ export function formatTime12(time?: string): string {
   return `${hours % 12 || 12}:${minutes} ${hours >= 12 ? "PM" : "AM"}`;
 }
 
+/** Groups a time into Morning (before 12), Afternoon (12-5 PM) or Evening; used to group slots. */
 export function timePeriod(time?: string): "Morning" | "Afternoon" | "Evening" {
   const hours = Number(time?.split(":")[0] ?? 0);
   if (hours < 12) return "Morning";
@@ -65,6 +93,7 @@ export function timePeriod(time?: string): "Morning" | "Afternoon" | "Evening" {
   return "Evening";
 }
 
+/** Displays a slot's time range, e.g. "9:00 AM – 9:30 AM". */
 export function formatSlotTime(start?: string, end?: string): string {
   return `${formatTime12(start)} – ${formatTime12(end)}`;
 }

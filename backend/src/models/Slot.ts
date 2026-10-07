@@ -1,3 +1,15 @@
+/**
+ * models/Slot.ts - the SLOTS collection: a doctor's weekly availability.
+ *
+ * A slot repeats every week, e.g. dayOfWeek 1 (Monday) 09:00-09:30. One doctor has many slots.
+ * Patients book a slot for a specific DATE; the appointment stores that date. Inactive slots
+ * (isActive = false) cannot be booked.
+ * Each model file has three parts:
+ * 1. an interface (TypeScript type of one document),
+ * 2. a Mongoose SCHEMA - field types, required fields, allowed values, defaults and indexes,
+ * 3. the MODEL - the object used to query the collection (User.find(), User.create() ...).
+ */
+
 import { Schema, model, Document, Types } from "mongoose";
 
 export interface ISlot extends Document {
