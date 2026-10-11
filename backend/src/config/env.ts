@@ -26,6 +26,11 @@ export const env = {
   GEMINI_MODEL: process.env.GEMINI_MODEL || "gemini-3.1-flash-lite",
   SEED_ADMIN_EMAIL: process.env.SEED_ADMIN_EMAIL || "admin@clinic.com",
   SEED_ADMIN_PASSWORD: process.env.SEED_ADMIN_PASSWORD || "Admin@123",
+  // Optional TURN server for video calls on strict networks (e.g. some college/office WiFi).
+  // Without it, calls use free public STUN servers, which work on most home/mobile networks.
+  TURN_URL: process.env.TURN_URL || "",
+  TURN_USERNAME: process.env.TURN_USERNAME || "",
+  TURN_CREDENTIAL: process.env.TURN_CREDENTIAL || "",
 };
 
 /** Parsed list of allowed CORS origins. */

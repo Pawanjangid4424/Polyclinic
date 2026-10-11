@@ -51,6 +51,23 @@ export function addClient(client: Client): () => void {
   return () => clients.delete(client);
 }
 
+/**
+ * Sends a private "signal" event to every open tab of ONE user. Used by the video call
+ * (routes/video.routes.ts) to pass connection messages between the doctor and the patient.
+ * Never throws.
+ */
+export function sendSignal(userId: string, payload: unknown): void {
+  const message = `event: signal\ndata: ${JSON.stringify(payload)}\n\n`;
+  for (const client of clients) {
+    if (client.userId !== userId) continue;
+    try {
+      client.res.write(message);
+    } catch {
+      clients.delete(client);
+    }
+  }
+}
+
 /** Tells the chosen audience that the given topics have changed. Never throws. */
 export function publish(topics: Topic[], to: Audience): void {
   const users = new Set((to.users ?? []).filter(Boolean).map(String));

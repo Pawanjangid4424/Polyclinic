@@ -23,6 +23,7 @@ import Landing from "./pages/Landing";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
 import ForgotPassword from "./pages/ForgotPassword";
+import VideoCall from "./pages/VideoCall";
 import PatientHome from "./pages/patient/PatientHome";
 import BookAppointment from "./pages/patient/BookAppointment";
 import MyAppointments from "./pages/patient/MyAppointments";
@@ -66,6 +67,16 @@ export default function App() {
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
+
+      {/* Video consultation: full screen without the portal layout; patient and doctor only. */}
+      <Route
+        path="/consult/:appointmentId"
+        element={
+          <ProtectedRoute roles={["patient", "doctor"]}>
+            <VideoCall />
+          </ProtectedRoute>
+        }
+      />
 
       <Route
         element={

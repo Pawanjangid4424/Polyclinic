@@ -7,7 +7,8 @@
  *                     shared their location) - calculated by MongoDB with a $geoNear query,
  * - rating          : average stars + number of ratings (from DoctorRating),
  * - patientsTreated : number of DIFFERENT patients with a Completed appointment,
- * - nextAvailable   : the first free slot in the next 14 days.
+ * - nextAvailable   : the first free CLINIC-visit slot in the next 14 days,
+ * - nextVideo       : the first free VIDEO-consultation slot in the next 14 days.
  *
  * Ranking is done here by plain, explainable rules (nearest / top rated / most experienced /
  * lowest fee) - NOT by the AI. The AI only suggests the speciality.
@@ -21,6 +22,7 @@ import { Doctor, GeoPoint } from "../models/Doctor";
 import { DoctorRating } from "../models/DoctorRating";
 import { Appointment } from "../models/Appointment";
 import { Slot } from "../models/Slot";
+import { localDate, localTime } from "./localTime";
 
 export const DIRECTORY_SORTS = ["nearest", "rating", "experience", "fee"] as const;
 export type DirectorySort = (typeof DIRECTORY_SORTS)[number];
@@ -61,25 +63,23 @@ function addDays(start: string, offset: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-/** Same "today" rule as the booking route (routes/appointments.routes.ts). */
-function todayStr(): string {
-  return new Date().toISOString().slice(0, 10);
-}
+/** Same "today" rule as the booking route (routes/appointments.routes.ts): local date. */
+const todayStr = () => localDate();
 
-/** Current time as HH:mm, to skip today's slots that have already started. */
-function nowTime(): string {
-  const d = new Date();
-  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-}
+/** Current local time as HH:mm, to skip today's slots that have already started. */
+const nowTime = () => localTime();
 
 type Plain = Record<string, any>;
+
+type FreeSlot = { date: string; startTime: string; endTime: string };
 
 /** One doctor in the result: the doctor's own fields + the added facts. */
 type Ranked = Plain & {
   distanceKm: number | null;
   rating: { average: number | null; count: number };
   patientsTreated: number;
-  nextAvailable: { date: string; startTime: string; endTime: string } | null;
+  nextAvailable: FreeSlot | null;
+  nextVideo: FreeSlot | null;
   _score: number;
 };
 
@@ -155,19 +155,25 @@ export async function listDoctors(query: DirectoryQuery) {
 
     // Next free slot: walk forward day by day; on each day take this doctor's slots for that
     // weekday in time order and return the first one that is not booked (and not already past).
-    let nextAvailable: { date: string; startTime: string; endTime: string } | null = null;
+    // Done separately for clinic visits and video consultations (slots without a mode are
+    // clinic slots).
     const own = slots.filter((s) => String(s.doctor) === id);
-    for (let offset = 0; offset < LOOKAHEAD_DAYS && !nextAvailable && own.length; offset++) {
-      const date = addDays(today, offset);
-      const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
-      const free = own.find(
-        (s) =>
-          s.dayOfWeek === weekday &&
-          !takenSlots.has(`${s._id}|${date}`) &&
-          (offset > 0 || s.startTime > time)
-      );
-      if (free) nextAvailable = { date, startTime: free.startTime, endTime: free.endTime };
-    }
+    const firstFree = (list: typeof own): FreeSlot | null => {
+      for (let offset = 0; offset < LOOKAHEAD_DAYS && list.length; offset++) {
+        const date = addDays(today, offset);
+        const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
+        const free = list.find(
+          (s) =>
+            s.dayOfWeek === weekday &&
+            !takenSlots.has(`${s._id}|${date}`) &&
+            (offset > 0 || s.startTime > time)
+        );
+        if (free) return { date, startTime: free.startTime, endTime: free.endTime };
+      }
+      return null;
+    };
+    const nextAvailable = firstFree(own.filter((s) => s.mode !== "video"));
+    const nextVideo = firstFree(own.filter((s) => s.mode === "video"));
 
     const { distanceMeters, ...doctor }: Plain = d;
     return {
@@ -179,6 +185,7 @@ export async function listDoctors(query: DirectoryQuery) {
       },
       patientsTreated: treatedOf.get(id) ?? 0,
       nextAvailable,
+      nextVideo,
       // Only used for sorting below.
       _score: r ? (PRIOR_COUNT * PRIOR_AVERAGE + r.average * r.count) / (PRIOR_COUNT + r.count) : PRIOR_AVERAGE,
     };

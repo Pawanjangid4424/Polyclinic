@@ -15,6 +15,7 @@
 
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useNavigate, useLocation } from "react-router-dom";
+import { CallInvites } from "./video/CallInvites";
 import {
   CalendarPlus,
   CalendarDays,
@@ -306,6 +307,8 @@ export function Layout() {
 
       {/* Floating AI assistant, available on every portal page. */}
       <ChatBot />
+      {/* "Doctor/patient has joined your video consultation" pop-ups. */}
+      <CallInvites />
     </div>
   );
 }

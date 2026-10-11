@@ -16,7 +16,7 @@ import cors from "cors";
 import helmet from "helmet";
 import { allowedOrigins } from "./config/env";
 import { notFound, errorHandler } from "./middleware/error";
-import { aiLimiter, apiLimiter } from "./middleware/rateLimit";
+import { aiLimiter, apiLimiter, signalLimiter } from "./middleware/rateLimit";
 
 import authRoutes from "./routes/auth.routes";
 import doctorRoutes from "./routes/doctors.routes";
@@ -32,6 +32,7 @@ import notificationRoutes from "./routes/notifications.routes";
 import aiRoutes from "./routes/ai.routes";
 import directoryRoutes from "./routes/directory.routes";
 import ratingRoutes from "./routes/ratings.routes";
+import videoRoutes from "./routes/video.routes";
 import adminRoutes from "./routes/admin.routes";
 import patientRoutes from "./routes/patient.routes";
 import eventRoutes from "./routes/events.routes";
@@ -80,6 +81,8 @@ export function createApp() {
   // Real-time change stream. Mounted before the general limiter because it is
   // one long-lived connection per browser tab, not a burst of requests.
   app.use("/api/events", eventRoutes);
+  // Video call signaling: many small messages per call, so it has its own limiter.
+  app.use("/api/video", signalLimiter, videoRoutes);
 
   // General abuse backstop across the whole API.
   app.use("/api", apiLimiter);

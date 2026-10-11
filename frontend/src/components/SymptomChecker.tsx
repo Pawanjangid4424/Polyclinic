@@ -32,6 +32,7 @@ import {
   CheckCircle2,
   LockKeyhole,
   ArrowRight,
+  Video,
 } from "lucide-react";
 import { api, apiError } from "../api/client";
 import type { RecommendedDoctor, SymptomResult } from "../api/types";
@@ -324,9 +325,18 @@ function SuggestedDoctors({
             </div>
             <DoctorFacts doctor={d} compact />
             <div className="mt-auto space-y-2">
-              <button onClick={() => onBook(d._id)} className="btn-primary btn-sm w-full">
-                <CalendarPlus size={14} /> Book
-              </button>
+              <div className="grid grid-cols-2 gap-2">
+                <button onClick={() => { sessionStorage.removeItem("pendingBookingMode"); onBook(d._id); }} className="btn-primary btn-sm">
+                  <CalendarPlus size={14} /> Book
+                </button>
+                {/* Remembered for the booking page, which then opens the video tab. */}
+                <button
+                  onClick={() => { sessionStorage.setItem("pendingBookingMode", "video"); onBook(d._id); }}
+                  className="btn-sm inline-flex items-center justify-center gap-1.5 rounded-xl border border-violet-200 bg-violet-50 font-semibold text-violet-700 transition hover:bg-violet-100"
+                >
+                  <Video size={14} /> Video
+                </button>
+              </div>
               <ClinicActions doctor={d} />
             </div>
           </div>

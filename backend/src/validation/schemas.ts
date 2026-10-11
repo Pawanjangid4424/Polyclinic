@@ -118,6 +118,7 @@ export const slotSchema = z.object({
   startTime: z.string().regex(timeRegex, "Use HH:mm"),
   endTime: z.string().regex(timeRegex, "Use HH:mm"),
   isActive: z.boolean().optional(),
+  mode: z.enum(["clinic", "video"]).optional(),
 });
 
 /** Patient books: doctor id, slot id, date and an optional reason (max 500 characters). */

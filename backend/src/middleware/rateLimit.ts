@@ -49,3 +49,15 @@ export const apiLimiter = rateLimit({
   legacyHeaders: false,
   message: { message: "Too many requests. Please slow down and try again shortly." },
 });
+
+/**
+ * Video call signaling: setting up one call sends a burst of small messages (offer, answer and
+ * many network candidates), so it gets its own, more generous limit instead of the general one.
+ */
+export const signalLimiter = rateLimit({
+  windowMs: 60 * 1000, // 1 minute
+  max: 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: "Too many call messages. Please wait a moment." },
+});

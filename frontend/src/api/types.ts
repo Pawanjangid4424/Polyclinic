@@ -97,7 +97,37 @@ export interface DirectoryDoctor extends Omit<Doctor, "user"> {
   rating: { average: number | null; count: number };
   /** Number of different patients with a completed visit. */
   patientsTreated: number;
+  /** Next free clinic-visit slot. */
   nextAvailable: { date: string; startTime: string; endTime: string } | null;
+  /** Next free video-consultation slot. */
+  nextVideo: { date: string; startTime: string; endTime: string } | null;
+}
+
+/** Details of one video consultation (GET /video/:appointmentId). */
+export interface VideoSession {
+  appointmentId: string;
+  role: "doctor" | "patient";
+  status: AppointmentStatus;
+  date: string;
+  startTime: string;
+  endTime: string;
+  opensAt: string;
+  closesAt: string;
+  /** True when the appointment is Confirmed and the current time is inside the call window. */
+  canJoin: boolean;
+  doctor: { id: string; name: string; specialty: string; photo?: string };
+  patient: { name: string };
+  reason?: string;
+  iceServers: RTCIceServer[];
+}
+
+/** A video-call message forwarded by the server from the other participant. */
+export interface CallSignal {
+  appointmentId: string;
+  from: "doctor" | "patient";
+  fromName: string;
+  type: "hello" | "ready" | "offer" | "answer" | "ice" | "media" | "leave";
+  data: unknown;
 }
 
 /** One rating the logged-in patient has given (GET /ratings/mine). */
@@ -120,7 +150,12 @@ export interface Slot {
   startTime: string;
   endTime: string;
   isActive: boolean;
+  /** "clinic" visit or "video" consultation; older slots have no mode = clinic. */
+  mode?: ConsultMode;
 }
+
+/** How a consultation happens: at the clinic or as an online video call. */
+export type ConsultMode = "clinic" | "video";
 
 /** A consultation bill, created automatically when the doctor marks an appointment Completed. */
 export interface Bill {
@@ -155,6 +190,8 @@ export interface Appointment {
   status: AppointmentStatus;
   reason?: string;
   active: boolean;
+  /** Copied from the booked slot; missing on older appointments (= clinic). */
+  mode?: ConsultMode;
   createdAt: string;
   bill?: Bill | null;
   prescription?: Prescription | null;

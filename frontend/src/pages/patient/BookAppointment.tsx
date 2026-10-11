@@ -5,10 +5,14 @@
  * 1. The page lists all doctors as cards. The patient can search by name/speciality and filter
  *    by speciality.
  * 2. "View Profile" opens a pop-up (Modal) with the doctor's full profile (DoctorProfile).
- * 3. Inside the profile is the booking form (BookingForm): choose one of the doctor's weekly
- *    slots, pick a date that falls on that slot's weekday, add an optional reason, and confirm.
- * 4. The server checks everything again and rejects double bookings (HTTP 409), so two patients
- *    can never get the same doctor, slot and date.
+ * 3. Inside the profile is the booking form (BookingForm): choose a date (only the doctor's
+ *    working days), then a free time; booked slots and times already passed today are crossed
+ *    out. Add an optional reason and confirm.
+ * 4. The server checks everything again and rejects double bookings (HTTP 409) and times that
+ *    have already passed (HTTP 400), so two patients can never get the same doctor, slot and
+ *    date.
+ * Two ways to book: "View Profile" (clinic visit) or "Video Consult" (online video call). Both
+ * open the same profile; the booking form shows the doctor's clinic slots or video slots.
  * Doctors come from the doctor directory (useDirectory): each card shows the clinic, distance
  * (after "Use my location"), star rating, patients treated, next free slot, and Directions /
  * Share buttons. The list can be sorted nearest / top rated / most experienced / lowest fee.
@@ -31,13 +35,14 @@ import {
   BadgeCheck,
   Clock,
   MapPinned,
+  Video,
 } from "lucide-react";
 import { api, apiError } from "../../api/client";
-import type { DirectoryDoctor, Slot } from "../../api/types";
+import type { ConsultMode, DirectoryDoctor, Slot } from "../../api/types";
 import { SkeletonCards } from "../../components/ui/Skeleton";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { Modal } from "../../components/ui/Modal";
-import { DAYS, DAYS_SHORT, todayISO, weekdayOf, formatSlotTime, timePeriod } from "../../lib/format";
+import { DAYS_SHORT, formatDate, formatSlotTime, timePeriod } from "../../lib/format";
 import { doctorPhotoByName } from "../../lib/landingImages";
 import { useLive } from "../../context/RealtimeContext";
 import { useDirectory } from "../../components/doctors/useDirectory";
@@ -59,6 +64,14 @@ export default function BookAppointment() {
   const [search, setSearch] = useState("");
   // profile = view full profile + book ; quickBook = jump straight to booking
   const [profile, setProfile] = useState<DirectoryDoctor | null>(null);
+  // Which booking tab the profile opens with: clinic visit or video consultation.
+  const [bookMode, setBookMode] = useState<ConsultMode>("clinic");
+
+  /** Opens a doctor's profile with the clinic or the video booking tab selected. */
+  function openProfile(doctor: DirectoryDoctor, mode: ConsultMode = "clinic") {
+    setBookMode(mode);
+    setProfile(doctor);
+  }
 
   // Load the speciality list for the filter dropdown.
   useEffect(() => {
@@ -76,10 +89,12 @@ export default function BookAppointment() {
     if (pendingId) {
       const match = doctors.find((doc) => doc._id === pendingId);
       if (match) {
-        setProfile(match);
+        // "Video consult" chosen in the Symptom Checker opens the video tab.
+        openProfile(match, sessionStorage.getItem("pendingBookingMode") === "video" ? "video" : "clinic");
         toast.success(`Continue booking with ${match.user.name}`);
       }
       sessionStorage.removeItem("pendingDoctorId");
+      sessionStorage.removeItem("pendingBookingMode");
     }
   }, [loading]);
 
@@ -197,9 +212,17 @@ export default function BookAppointment() {
 
               {/* mt-auto pushes the buttons to the bottom so cards in a row line up. */}
               <div className="mt-auto space-y-2 pt-4">
-                <button className="btn-primary btn-sm w-full" onClick={() => setProfile(d)}>
-                  <BadgeCheck size={15} /> View Profile
-                </button>
+                <div className="grid grid-cols-2 gap-2">
+                  <button className="btn-primary btn-sm" onClick={() => openProfile(d)}>
+                    <BadgeCheck size={15} /> View Profile
+                  </button>
+                  <button
+                    className="btn-sm inline-flex items-center justify-center gap-1.5 rounded-xl border border-violet-200 bg-violet-50 font-semibold text-violet-700 transition hover:bg-violet-100"
+                    onClick={() => openProfile(d, "video")}
+                  >
+                    <Video size={15} /> Video Consult
+                  </button>
+                </div>
                 <ClinicActions doctor={d} />
               </div>
             </div>
@@ -209,7 +232,7 @@ export default function BookAppointment() {
 
       {/* Profile pop-up; closing it (or a successful booking) sets profile back to null. */}
       <Modal open={!!profile} onClose={() => setProfile(null)} size="lg">
-        {profile && <DoctorProfile doctor={profile} me={dir.me} onBooked={() => setProfile(null)} />}
+        {profile && <DoctorProfile doctor={profile} me={dir.me} initialMode={bookMode} onBooked={() => setProfile(null)} />}
       </Modal>
     </div>
   );
@@ -221,14 +244,18 @@ export default function BookAppointment() {
 function DoctorProfile({
   doctor,
   me,
+  initialMode,
   onBooked,
 }: {
   doctor: DirectoryDoctor;
   /** The patient's position, if shared - drawn on the clinic map. */
   me: LatLng | null;
+  /** Booking tab selected when the profile opens. */
+  initialMode: ConsultMode;
   onBooked: () => void;
 }) {
   const clinicPos = clinicLatLng(doctor);
+  const [mode, setMode] = useState<ConsultMode>(initialMode);
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -306,58 +333,154 @@ function DoctorProfile({
         <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-700">
           <CalendarPlus size={16} className="text-brand-600" /> Book an appointment
         </h3>
-        <BookingForm doctor={doctor} onDone={onBooked} />
+        {/* Clinic visit / Video consult tabs. */}
+        <div className="mb-4 grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1" role="tablist">
+          {([
+            { value: "clinic", label: "Clinic visit", icon: MapPinned },
+            { value: "video", label: "Video consult", icon: Video },
+          ] as const).map((t) => (
+            <button
+              key={t.value}
+              type="button"
+              role="tab"
+              aria-selected={mode === t.value}
+              onClick={() => setMode(t.value)}
+              className={`flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition ${
+                mode === t.value
+                  ? t.value === "video"
+                    ? "bg-white text-violet-700 shadow-sm"
+                    : "bg-white text-brand-700 shadow-sm"
+                  : "text-slate-500 hover:text-slate-700"
+              }`}
+            >
+              <t.icon size={15} /> {t.label}
+            </button>
+          ))}
+        </div>
+        {/* key={mode} gives each tab a fresh form (no slot of the other type stays selected). */}
+        <BookingForm key={mode} doctor={doctor} mode={mode} onDone={onBooked} />
       </div>
     </div>
   );
 }
 
 /**
- * Booking form for one doctor.
- * - Loads the doctor's ACTIVE weekly slots; they also refresh live if the doctor changes them.
- * - Validation before sending: a slot and a date are required, and the date must fall on the
- *   slot's weekday (e.g. a Monday slot needs a Monday date). The date picker blocks past dates
- *   with min={todayISO()}.
+ * Booking form for one doctor - choose a DATE, then a TIME.
+ * - Date chips show the next 4 weeks, but only days on which the doctor works (has slots of the
+ *   chosen type). Each chip shows how many slots are still free; a day with none says "Full".
+ * - Time buttons show that day's slots. Slots already booked by someone, or whose time has
+ *   already passed today, are crossed out and cannot be chosen.
+ * - Slots, bookings and the clock refresh live: if another patient books a slot while this form
+ *   is open, it is crossed out immediately. The server checks everything again anyway (double
+ *   booking -> 409, past time -> 400).
  * - On success the server creates the appointment with status "Requested" and notifies the
  *   doctor.
  */
-function BookingForm({ doctor, onDone }: { doctor: DirectoryDoctor; onDone: () => void }) {
+const DAYS_AHEAD = 28;
+
+/** Local YYYY-MM-DD for a Date. */
+function isoOf(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** Current local time as HH:mm (slot times are compared as text). */
+function nowHHmm(): string {
+  const d = new Date();
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+function BookingForm({ doctor, mode, onDone }: { doctor: DirectoryDoctor; mode: ConsultMode; onDone: () => void }) {
   const [slots, setSlots] = useState<Slot[]>([]);
+  // "slotId|date" of every slot already taken in the next 4 weeks.
+  const [taken, setTaken] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [slotId, setSlotId] = useState("");
   const [date, setDate] = useState("");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
+  // Re-render every 30 s so slots whose time passes while the form is open get crossed out.
+  const [now, setNow] = useState(nowHHmm());
+
+  // The next 28 calendar days, starting today.
+  const days = useMemo(() => {
+    const start = new Date();
+    return Array.from({ length: DAYS_AHEAD }, (_, i) => {
+      const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+      return { iso: isoOf(d), weekday: d.getDay(), date: d };
+    });
+  }, []);
+  const today = days[0].iso;
+
+  /** Loads the doctor's slots (only the chosen type) and which ones are already booked. */
+  async function load() {
+    try {
+      const [s, b] = await Promise.all([
+        api.get<Slot[]>(`/slots/doctor/${doctor._id}`),
+        api.get<{ slot: string; date: string }[]>(`/slots/doctor/${doctor._id}/booked`, {
+          params: { from: today, to: days[days.length - 1].iso },
+        }),
+      ]);
+      // Only the slots of the chosen type (slots without a type are clinic slots).
+      setSlots(s.data.filter((x) => (x.mode ?? "clinic") === mode));
+      setTaken(new Set(b.data.map((t) => `${t.slot}|${t.date}`)));
+    } catch (err) {
+      toast.error(apiError(err));
+    } finally {
+      setLoading(false);
+    }
+  }
 
   useEffect(() => {
-    api
-      .get<Slot[]>(`/slots/doctor/${doctor._id}`)
-      .then((res) => setSlots(res.data))
-      .finally(() => setLoading(false));
+    void load();
+    const timer = setInterval(() => setNow(nowHHmm()), 30000);
+    return () => clearInterval(timer);
   }, [doctor._id]);
-  // The doctor's availability updates live while this booking form is open.
-  useLive(["slots"], () =>
-    api.get<Slot[]>(`/slots/doctor/${doctor._id}`).then((res) => setSlots(res.data)).catch(() => {})
-  );
+  // New bookings, cancellations and slot changes update the form live.
+  useLive(["slots"], load);
 
-  // dateMismatch is true when the chosen date's weekday differs from the slot's weekday; it
-  // shows a red hint and disables the Confirm button.
-  const selectedSlot = slots.find((s) => s._id === slotId);
-  const dateMismatch =
-    selectedSlot && date && weekdayOf(date) !== selectedSlot.dayOfWeek;
+  /** "free", "booked" (someone has it) or "passed" (today, start time already gone). */
+  function stateOf(s: Slot, day: string): "free" | "booked" | "passed" {
+    if (taken.has(`${s._id}|${day}`)) return "booked";
+    if (day === today && s.startTime <= now) return "passed";
+    return "free";
+  }
+
+  // Days on which the doctor works, each with its sorted slots and the number still free.
+  const workDays = days
+    .map((d) => {
+      const daySlots = slots
+        .filter((s) => s.dayOfWeek === d.weekday)
+        .sort((a, b) => a.startTime.localeCompare(b.startTime));
+      return { ...d, slots: daySlots, free: daySlots.filter((s) => stateOf(s, d.iso) === "free").length };
+    })
+    .filter((d) => d.slots.length > 0);
+
+  // Pick the first day with a free slot automatically (and again if the chosen day fills up).
+  useEffect(() => {
+    if (!workDays.length) return;
+    const current = workDays.find((d) => d.iso === date);
+    if (!current) setDate((workDays.find((d) => d.free > 0) ?? workDays[0]).iso);
+  }, [workDays.length, date]);
+
+  const selectedDay = workDays.find((d) => d.iso === date);
+  const selectedSlot = selectedDay?.slots.find((s) => s._id === slotId);
+
+  // If the chosen slot gets booked by someone else (live) or its time passes, un-select it.
+  useEffect(() => {
+    if (selectedSlot && stateOf(selectedSlot, date) !== "free") {
+      setSlotId("");
+      toast.error("That time was just taken - please choose another.");
+    }
+  }, [taken, now]);
 
   /**
    * Sends POST /appointments. If someone else booked the same slot and date first, the server
-   * answers 409 and the error message is shown.
+   * answers 409; the error is shown and the slots are reloaded.
    */
   async function book(e: React.FormEvent) {
     e.preventDefault();
     if (!slotId || !date) {
-      toast.error("Pick a slot and a date.");
-      return;
-    }
-    if (dateMismatch) {
-      toast.error(`This slot runs on ${DAYS[selectedSlot!.dayOfWeek]}s — pick that weekday.`);
+      toast.error("Pick a date and a time.");
       return;
     }
     setBusy(true);
@@ -368,10 +491,16 @@ function BookingForm({ doctor, onDone }: { doctor: DirectoryDoctor; onDone: () =
         date,
         reason: reason || undefined,
       });
-      toast.success("Appointment requested! Track it under 'My Appointments'.");
+      toast.success(
+        mode === "video"
+          ? "Video consultation requested! Join it from 'My Appointments' at the slot time."
+          : "Appointment requested! Track it under 'My Appointments'."
+      );
       onDone();
     } catch (err) {
       toast.error(apiError(err));
+      setSlotId("");
+      void load();
     } finally {
       setBusy(false);
     }
@@ -383,59 +512,101 @@ function BookingForm({ doctor, onDone }: { doctor: DirectoryDoctor; onDone: () =
   if (slots.length === 0)
     return (
       <div className="flex items-center gap-2 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-700">
-        <Clock size={16} /> This doctor has no available slots yet.
+        <Clock size={16} />
+        {mode === "video" ? "This doctor has no video consultation slots yet." : "This doctor has no available slots yet."}
       </div>
     );
 
+  const accent = mode === "video"
+    ? { on: "border-violet-500 bg-violet-50 text-violet-700 ring-1 ring-violet-200" }
+    : { on: "border-brand-500 bg-brand-50 text-brand-700 ring-1 ring-brand-200" };
+
   return (
     <form onSubmit={book} className="space-y-5">
+      {mode === "video" && (
+        // What to expect from a video consultation.
+        <div className="flex gap-3 rounded-xl bg-violet-50 px-4 py-3 text-sm text-violet-800 ring-1 ring-violet-100">
+          <Video size={18} className="mt-0.5 shrink-0" />
+          <p>
+            Consult from home. After the doctor confirms, a <b>Join video call</b> button appears in
+            My Appointments at the slot time. You need a camera and microphone.
+          </p>
+        </div>
+      )}
+
+      {/* 1. Date chips (scroll sideways on small screens). */}
       <div>
-        <label className="label">Choose a slot</label>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {/*
-            Slot buttons, e.g. "Mon · Morning / 9:00 AM – 9:30 AM"; the selected slot is
-            highlighted.
-          */}
-          {slots.map((s) => (
-            <button
-              type="button"
-              key={s._id}
-              onClick={() => setSlotId(s._id)}
-              className={`rounded-xl border px-2 py-2 text-xs transition ${
-                slotId === s._id
-                  ? "border-brand-500 bg-brand-50 text-brand-700 ring-1 ring-brand-200"
-                  : "border-slate-200 hover:border-slate-300"
-              }`}
-            >
-              <span className="block font-semibold">{DAYS_SHORT[s.dayOfWeek]} · {timePeriod(s.startTime)}</span>
-              <span className="mt-0.5 block">{formatSlotTime(s.startTime, s.endTime)}</span>
-            </button>
-          ))}
+        <label className="label">Choose a date</label>
+        <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+          {workDays.map((d, i) => {
+            const label = i === 0 && d.iso === today ? "Today" : d.iso === days[1].iso ? "Tomorrow" : DAYS_SHORT[d.weekday];
+            const selected = d.iso === date;
+            return (
+              <button
+                key={d.iso}
+                type="button"
+                onClick={() => {
+                  setDate(d.iso);
+                  setSlotId("");
+                }}
+                aria-pressed={selected}
+                className={`flex min-w-[78px] shrink-0 flex-col items-center rounded-xl border px-3 py-2 text-xs transition ${
+                  selected ? accent.on : d.free === 0 ? "border-slate-100 bg-slate-50 text-slate-400" : "border-slate-200 hover:border-slate-300"
+                }`}
+              >
+                <span className="font-semibold">{label}</span>
+                <span className="text-sm font-bold">{d.date.getDate()} {d.date.toLocaleDateString("en-IN", { month: "short" })}</span>
+                <span className={`mt-0.5 text-[10px] font-semibold ${d.free === 0 ? "text-rose-400" : selected ? "" : "text-emerald-600"}`}>
+                  {d.free === 0 ? "Full" : `${d.free} free`}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </div>
-      <div>
-        <label className="label">
-          Date{" "}
-          {/* Hint telling the patient which weekday the date must be. */}
-          {selectedSlot && (
-            <span className="text-xs font-normal text-slate-400">
-              (must be a {DAYS[selectedSlot.dayOfWeek]})
-            </span>
+
+      {/* 2. Times of the chosen day; booked / passed slots are crossed out. */}
+      {selectedDay && (
+        <div>
+          <label className="label">
+            Choose a time <span className="text-xs font-normal text-slate-400">({formatDate(selectedDay.iso)})</span>
+          </label>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {selectedDay.slots.map((s) => {
+              const state = stateOf(s, selectedDay.iso);
+              const unavailable = state !== "free";
+              return (
+                <button
+                  type="button"
+                  key={s._id}
+                  disabled={unavailable}
+                  onClick={() => setSlotId(s._id)}
+                  title={state === "booked" ? "Already booked" : state === "passed" ? "This time has passed" : undefined}
+                  className={`rounded-xl border px-2 py-2 text-xs transition ${
+                    unavailable
+                      ? "cursor-not-allowed border-slate-100 bg-slate-50 text-slate-400"
+                      : slotId === s._id
+                        ? accent.on
+                        : "border-slate-200 hover:border-slate-300"
+                  }`}
+                >
+                  <span className="block font-semibold">{timePeriod(s.startTime)}</span>
+                  <span className={`mt-0.5 block ${unavailable ? "line-through" : ""}`}>{formatSlotTime(s.startTime, s.endTime)}</span>
+                  {unavailable && (
+                    <span className={`mt-0.5 block text-[10px] font-semibold ${state === "booked" ? "text-rose-400" : "text-slate-400"}`}>
+                      {state === "booked" ? "Booked" : "Time passed"}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          {selectedDay.free === 0 && (
+            <p className="mt-2 text-xs text-rose-600">No free time on this day - please choose another date.</p>
           )}
-        </label>
-        <input
-          className="input"
-          type="date"
-          min={todayISO()}
-          value={date}
-          onChange={(e) => setDate(e.target.value)}
-        />
-        {dateMismatch && (
-          <p className="mt-1 text-xs text-rose-600">
-            Pick a {DAYS[selectedSlot!.dayOfWeek]} for this slot.
-          </p>
-        )}
-      </div>
+        </div>
+      )}
+
       <div>
         <label className="label">Reason <span className="text-slate-400">(optional)</span></label>
         <textarea
@@ -446,8 +617,21 @@ function BookingForm({ doctor, onDone }: { doctor: DirectoryDoctor; onDone: () =
           placeholder="Describe your symptoms briefly…"
         />
       </div>
-      <button className="btn-primary w-full" disabled={busy || !!dateMismatch}>
-        <CalendarPlus size={16} /> {busy ? "Booking…" : "Confirm booking"}
+
+      {/* Summary of the choice, so the patient can double-check before confirming. */}
+      {selectedSlot && (
+        <p className="flex items-center gap-2 rounded-xl bg-slate-50 px-4 py-2.5 text-sm text-slate-700">
+          <CalendarPlus size={15} className="text-slate-400" />
+          {formatDate(date)} · {formatSlotTime(selectedSlot.startTime, selectedSlot.endTime)}
+        </p>
+      )}
+
+      <button
+        className={`btn-primary w-full ${mode === "video" ? "!bg-violet-600 hover:!bg-violet-700" : ""}`}
+        disabled={busy || !selectedSlot}
+      >
+        {mode === "video" ? <Video size={16} /> : <CalendarPlus size={16} />}
+        {busy ? "Booking…" : mode === "video" ? "Book video consult" : "Confirm booking"}
       </button>
     </form>
   );

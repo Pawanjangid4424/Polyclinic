@@ -8,6 +8,8 @@
  * add or edit the prescription ("Add Rx" / "Edit Rx"). Every status change notifies the
  * patient.
  * Status filter chips at the top show how many appointments are in each status.
+ * Video consultations show a "Video consult" label and, when the call is open, a "Join video
+ * call" button; after the call the doctor completes the visit as usual.
  */
 
 import { useEffect, useState } from "react";
@@ -31,6 +33,7 @@ import { useConfirm } from "../../components/ui/ConfirmDialog";
 import { StatusBadge } from "../../components/StatusBadge";
 import { formatDate } from "../../lib/format";
 import { useLive } from "../../context/RealtimeContext";
+import { ModeBadge, JoinCallButton } from "../../components/video/JoinCallButton";
 
 /** Filter chips; "All" shows every appointment. */
 const FILTERS: (AppointmentStatus | "All")[] = [
@@ -155,6 +158,7 @@ export default function DoctorAppointments() {
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="font-semibold text-slate-800">{a.patient?.name}</p>
                     <StatusBadge status={a.status} />
+                    <ModeBadge mode={a.mode} />
                   </div>
                   <p className="mt-1 flex flex-wrap items-center gap-1.5 text-sm text-slate-500">
                     <CalendarDays size={14} /> {formatDate(a.date)}
@@ -175,6 +179,7 @@ export default function DoctorAppointments() {
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
+                <JoinCallButton appointment={a} />
                 {/* Action buttons depend on the status: only valid next steps are offered. */}
                 {a.status === "Requested" && (
                   <button className="btn-primary btn-sm" onClick={() => setStatus(a._id, "Confirmed")}>

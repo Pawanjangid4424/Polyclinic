@@ -166,7 +166,7 @@ export async function seedClinicData(): Promise<void> {
   const doctors = await Doctor.find({ location: { $exists: true } }).sort({ _id: 1 });
   let invoice = 1;
   for (const doctor of doctors) {
-    const slot = await Slot.findOne({ doctor: doctor._id, isActive: true }).sort({ dayOfWeek: 1, startTime: 1 });
+    const slot = await Slot.findOne({ doctor: doctor._id, isActive: true, mode: { $ne: "video" } }).sort({ dayOfWeek: 1, startTime: 1 });
     if (!slot) continue;
 
     // Most recent past date on the slot's weekday; earlier visits go back one week each.

@@ -15,6 +15,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { baseURL, getStoredToken } from "../api/client";
 import { useAuth } from "./AuthContext";
+import type { CallSignal } from "../api/types";
 
 /** Data areas the backend reports changes for (see backend/src/utils/realtime.ts). */
 export type Topic =
@@ -40,6 +41,10 @@ const listeners = new Set<Listener>();
 function emit(topics: Topic[]) {
   listeners.forEach((listener) => listener(topics));
 }
+
+/** Pages listening for video-call messages (see useSignal below). */
+type SignalListener = (signal: CallSignal) => void;
+const signalListeners = new Set<SignalListener>();
 
 const RealtimeContext = createContext(false);
 
@@ -70,6 +75,15 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     source.addEventListener("change", (event) => {
       try {
         emit((JSON.parse((event as MessageEvent).data) as { topics: Topic[] }).topics);
+      } catch {
+        /* ignore malformed events */
+      }
+    });
+    // Private video-call messages from the other participant (backend sendSignal).
+    source.addEventListener("signal", (event) => {
+      try {
+        const signal = JSON.parse((event as MessageEvent).data) as CallSignal;
+        signalListeners.forEach((listener) => listener(signal));
       } catch {
         /* ignore malformed events */
       }
@@ -119,4 +133,21 @@ export function useLive(topics: Topic[], reload: () => unknown) {
       clearTimeout(timer);
     };
   }, [key]);
+}
+
+/**
+ * Calls `handler` for every video-call message (offer, answer, network candidates...) the
+ * other participant sends. Used by the video call page and the "joined the call" pop-up.
+ */
+// eslint-disable-next-line react-refresh/only-export-components
+export function useSignal(handler: (signal: CallSignal) => void) {
+  const handlerRef = useRef(handler);
+  handlerRef.current = handler;
+  useEffect(() => {
+    const listener: SignalListener = (signal) => handlerRef.current(signal);
+    signalListeners.add(listener);
+    return () => {
+      signalListeners.delete(listener);
+    };
+  }, []);
 }

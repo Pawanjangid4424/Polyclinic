@@ -2,6 +2,7 @@
  * routes/slots.routes.ts - AVAILABILITY SLOTS API (mounted at /api/slots).
  *
  *   GET    /doctor/:doctorId  active slots of a doctor (patients use it to book)
+ *   GET    /doctor/:doctorId/booked?from=&to=   which slot+date pairs are already taken
  *   GET    /mine              the logged-in doctor's own slots (active and inactive)
  *   POST   /                  doctor adds a slot
  *   PATCH  /:id               doctor edits / enables / disables own slot
@@ -26,6 +27,7 @@ import { authenticate, authorize } from "../middleware/auth";
 import { validateBody } from "../middleware/validate";
 import { slotSchema } from "../validation/schemas";
 import { resolveDoctorByUser } from "../utils/resolveDoctor";
+import { Appointment } from "../models/Appointment";
 
 const router = Router();
 
@@ -39,6 +41,34 @@ router.get(
       isActive: true,
     }).sort({ dayOfWeek: 1, startTime: 1 });
     res.json(slots);
+  })
+);
+
+/**
+ * Lets the booking screen cross out taken slots. Returns only { slot, date } pairs of active
+ * (not cancelled) appointments between `from` and `to` - no patient details. The range is
+ * limited to 60 days.
+ */
+// GET /api/slots/doctor/:doctorId/booked?from=YYYY-MM-DD&to=YYYY-MM-DD
+router.get(
+  "/doctor/:doctorId/booked",
+  authenticate,
+  asyncHandler(async (req, res) => {
+    const date = /^\d{4}-\d{2}-\d{2}$/;
+    const from = String(req.query.from ?? "");
+    const to = String(req.query.to ?? "");
+    if (!date.test(from) || !date.test(to) || from > to) throw new ApiError(400, "Invalid date range");
+    if ((new Date(to).getTime() - new Date(from).getTime()) / 86400000 > 60) {
+      throw new ApiError(400, "Date range too long");
+    }
+    const taken = await Appointment.find({
+      doctor: req.params.doctorId,
+      active: true,
+      date: { $gte: from, $lte: to },
+    })
+      .select("slot date -_id")
+      .lean();
+    res.json(taken.map((a) => ({ slot: String(a.slot), date: a.date })));
   })
 );
 

@@ -10,7 +10,7 @@
  */
 
 import toast from "react-hot-toast";
-import { Building2, MapPin, Star, Users, CalendarClock, Navigation, Share2 } from "lucide-react";
+import { Building2, MapPin, Star, Users, CalendarClock, Navigation, Share2, Video } from "lucide-react";
 import type { DirectoryDoctor } from "../../api/types";
 import { clinicLine, directionsUrl, formatDistance, formatNextSlot, shareClinic } from "../../lib/geo";
 
@@ -60,6 +60,15 @@ export function DoctorFacts({ doctor, compact = false }: { doctor: DirectoryDoct
           <span className="text-slate-400">No free slot in the next 2 weeks</span>
         )}
       </p>
+      {/* Next free video-consultation slot (only when the doctor offers video slots). */}
+      {doctor.nextVideo && (
+        <p className="flex items-center gap-1.5">
+          <Video size={13} className="shrink-0 text-violet-500" />
+          <span>
+            Video consult: <span className="font-semibold text-violet-700">{formatNextSlot(doctor.nextVideo)}</span>
+          </span>
+        </p>
+      )}
     </div>
   );
 }

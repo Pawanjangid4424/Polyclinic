@@ -22,6 +22,8 @@ export interface IAppointment extends Document {
   date: string; // "YYYY-MM-DD" calendar date the slot is booked for
   status: "Requested" | "Confirmed" | "Completed" | "Cancelled";
   reason?: string;
+  /** Copied from the booked slot: "clinic" visit or "video" consultation. */
+  mode: "clinic" | "video";
   /**
    * `active` is true while the appointment occupies its slot. It is set to
    * false when cancelled, which frees the slot for re-booking. Combined with
@@ -50,6 +52,7 @@ const appointmentSchema = new Schema<IAppointment>(
     },
     reason: { type: String, trim: true },
     active: { type: Boolean, default: true },
+    mode: { type: String, enum: ["clinic", "video"], default: "clinic" },
   },
   { timestamps: { createdAt: true, updatedAt: false } }
 );

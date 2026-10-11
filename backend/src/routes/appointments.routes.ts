@@ -35,6 +35,7 @@ import {
 } from "../validation/schemas";
 import { resolveDoctorByUser } from "../utils/resolveDoctor";
 import { notify } from "../utils/notify";
+import { localDate, localTime } from "../utils/localTime";
 
 const router = Router();
 
@@ -59,9 +60,9 @@ const POPULATE = [
   { path: "prescription" },
 ];
 
-/** Today's date as YYYY-MM-DD (used to reject bookings in the past). */
+/** Today's LOCAL date as YYYY-MM-DD (used to reject bookings in the past). */
 function todayStr(): string {
-  return new Date().toISOString().slice(0, 10);
+  return localDate();
 }
 
 /**
@@ -122,6 +123,10 @@ router.post(
     if (date < todayStr()) {
       throw new ApiError(400, "Cannot book an appointment in the past");
     }
+    // Today: the slot must not have started yet (e.g. a 10:00 slot cannot be booked at 5 PM).
+    if (date === todayStr() && slot.startTime <= localTime()) {
+      throw new ApiError(400, "This time slot has already passed today. Please choose a later slot or date.");
+    }
 
     try {
       const appt = await Appointment.create({
@@ -132,6 +137,8 @@ router.post(
         reason,
         status: "Requested",
         active: true,
+        // Clinic visit or video consultation - decided by the slot the patient chose.
+        mode: slot.mode ?? "clinic",
       });
       // Notify the doctor of the new appointment request.
       await notify(doctor.user, {
@@ -142,6 +149,8 @@ router.post(
       });
 
       publish(["appointments", "patients"], { users: [req.user!.id, doctor.user], roles: ["admin"] });
+      // Everyone looking at this doctor's slots sees this one as "Booked" right away.
+      publish(["slots"], { all: true });
 
       const populated = await loadPopulated(appt._id.toString());
       res.status(201).json(populated);
@@ -342,6 +351,8 @@ router.patch(
       users: [appt.patient, doctor?.user],
       roles: ["admin"],
     });
+    // A cancelled appointment frees its slot: booking screens show it as available again.
+    if (status === "Cancelled") publish(["slots"], { all: true });
 
     const populated = await loadPopulated(appt._id.toString());
     res.json(populated);

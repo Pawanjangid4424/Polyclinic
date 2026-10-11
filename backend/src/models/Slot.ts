@@ -19,6 +19,8 @@ export interface ISlot extends Document {
   startTime: string; // "09:00"
   endTime: string; // "09:30"
   isActive: boolean;
+  /** "clinic" = visit at the clinic, "video" = online video consultation. */
+  mode: "clinic" | "video";
 }
 
 const slotSchema = new Schema<ISlot>({
@@ -32,6 +34,8 @@ const slotSchema = new Schema<ISlot>({
   startTime: { type: String, required: true }, // "HH:mm"
   endTime: { type: String, required: true },
   isActive: { type: Boolean, default: true },
+  // Older slots have no mode saved; they are clinic visits (the default).
+  mode: { type: String, enum: ["clinic", "video"], default: "clinic" },
 });
 
 export const Slot = model<ISlot>("Slot", slotSchema);

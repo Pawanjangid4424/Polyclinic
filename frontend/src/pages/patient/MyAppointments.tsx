@@ -5,6 +5,7 @@
  * (if any) and the prescription (if any). Patients can:
  * - cancel an appointment that is still Requested or Confirmed (after a confirmation dialog),
  * - open the prescription of a completed visit in a pop-up window,
+ * - join a VIDEO consultation when its time comes ("Join video call"),
  * - rate the doctor of a completed visit (1-5 stars, once per visit). The rating is shown on
  *   the doctor's card in Find a Doctor and in the Symptom Checker.
  * The list updates live when the doctor confirms/completes a visit or a bill/prescription is
@@ -24,6 +25,7 @@ import { StatusBadge } from "../../components/StatusBadge";
 import { formatDate, inr } from "../../lib/format";
 import { useLive } from "../../context/RealtimeContext";
 import { StarInput } from "../../components/ui/Stars";
+import { ModeBadge, JoinCallButton } from "../../components/video/JoinCallButton";
 
 /**
  * Page component. `viewing` holds the appointment whose prescription is shown in the modal
@@ -152,6 +154,7 @@ export default function MyAppointments() {
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="font-semibold text-slate-800">{a.doctor?.user?.name}</p>
                     <StatusBadge status={a.status} />
+                    <ModeBadge mode={a.mode} />
                   </div>
                   <p className="text-sm text-brand-600">{a.doctor?.specialty}</p>
                   <p className="mt-1 flex items-center gap-1.5 text-sm text-slate-500">
@@ -165,6 +168,8 @@ export default function MyAppointments() {
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
+                {/* Video consultation: join button while the call is open. */}
+                <JoinCallButton appointment={a} />
                 {/* Bill badge: green when paid, amber when unpaid. */}
                 {a.bill && (
                   <span
