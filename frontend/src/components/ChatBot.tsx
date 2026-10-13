@@ -1,7 +1,8 @@
 /**
  * components/ChatBot.tsx - "Poly", the floating AI CHAT ASSISTANT.
  *
- * - A mascot button in the bottom-right corner opens/closes a chat panel.
+ * - A round chat-bot icon button in the bottom-right corner opens/closes a chat panel. (The
+ *   Poly mascot picture is used by the voice assistant button just above it.)
  * - The greeting and suggested questions depend on the user's role (guest, patient, doctor,
  *   admin).
  * - Messages are sent to the backend (POST /ai/chat). The backend adds clinic information and
@@ -14,6 +15,7 @@ import { X, Send } from "lucide-react";
 import { api, apiError } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import type { Role } from "../api/types";
+import { ChatBotIcon } from "./ui/ChatBotIcon";
 
 /** One chat message: written by the user or by the assistant. */
 interface Msg {
@@ -21,9 +23,9 @@ interface Msg {
   content: string;
 }
 
-// Change these Tailwind classes to adjust the closed Poly mascot size.
-// h-16/w-16 = 64px, h-20/w-20 = 80px, h-24/w-24 = 96px.
-const POLY_LAUNCHER_SIZE = "h-14 w-14 sm:h-16 sm:w-16";
+// Change these Tailwind classes to adjust the closed chat button (green circle) size.
+// h-12/w-12 = 48px, h-14/w-14 = 56px, h-16/w-16 = 64px. "sm:" = tablets and computers.
+const POLY_LAUNCHER_SIZE = "h-12 w-12 sm:h-14 sm:w-14";
 
 /** First message shown when the chat opens, different for each role. */
 const GREETING: Record<string, string> = {
@@ -101,22 +103,23 @@ export function ChatBot() {
 
   return (
     <>
-      {/* Closed: shows the Poly mascot image. Open: becomes a round X button. */}
+      {/* Closed: round green button with the chat-bot icon. Open: becomes a round X button. */}
       {/* Floating button */}
       <button
         onClick={() => setOpen((v) => !v)}
-        className={`fixed bottom-3 right-3 z-50 flex cursor-pointer items-center justify-center text-white transition-transform duration-200 hover:scale-105 sm:bottom-5 sm:right-5 ${open ? "h-12 w-12 rounded-full bg-brand-600 shadow-lg shadow-brand-600/25 sm:h-14 sm:w-14" : `${POLY_LAUNCHER_SIZE} bg-transparent drop-shadow-[0_6px_8px_rgba(15,23,42,0.18)]`}`}
+        className={`group fixed bottom-3 right-3 z-50 flex cursor-pointer items-center justify-center text-white transition-transform duration-200 hover:scale-105 sm:bottom-5 sm:right-5 ${open ? "h-12 w-12 rounded-full bg-brand-600 shadow-lg shadow-brand-600/25 sm:h-12 sm:w-12" : `${POLY_LAUNCHER_SIZE} rounded-full bg-brand-600 shadow-lg shadow-brand-600/30 hover:bg-brand-700`}`}
         aria-label="Chat with Poly"
       >
         {open ? (
           <X size={24} />
         ) : (
-          <img
-            src="/images/poly-chatbot-cutout.png"
-            alt="Poly chatbot"
-            className="block h-full w-full object-contain"
-            draggable={false}
-          />
+          <ChatBotIcon size={24} />
+        )}
+        {/* Hover label (computers only), same style as the voice button's "Talk to Poly". */}
+        {!open && (
+          <span className="pointer-events-none absolute right-16 top-1/2 hidden -translate-y-1/2 whitespace-nowrap rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-semibold text-white opacity-0 shadow transition group-hover:opacity-100 sm:block">
+            Chat with Poly
+          </span>
         )}
       </button>
 
@@ -133,12 +136,8 @@ export function ChatBot() {
         >
           {/* Header */}
           <div className="flex items-center gap-3 bg-brand-600 px-4 py-3 text-white">
-            <span className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-full bg-white">
-              <img
-                src="/images/poly-chatbot-cutout.png"
-                alt="Poly"
-                className="h-full w-full object-contain"
-              />
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white text-brand-600">
+              <ChatBotIcon size={22} />
             </span>
             <div className="flex-1">
               <p className="font-bold leading-tight">Poly Assistant</p>

@@ -33,6 +33,7 @@ import aiRoutes from "./routes/ai.routes";
 import directoryRoutes from "./routes/directory.routes";
 import ratingRoutes from "./routes/ratings.routes";
 import videoRoutes from "./routes/video.routes";
+import voiceRoutes from "./routes/voice.routes";
 import adminRoutes from "./routes/admin.routes";
 import patientRoutes from "./routes/patient.routes";
 import eventRoutes from "./routes/events.routes";
@@ -92,6 +93,8 @@ export function createApp() {
   app.use("/api/public", publicRoutes);
   // Strict limiter in front of the LLM-backed AI routes.
   app.use("/api/ai", aiLimiter, aiRoutes);
+  // AI voice assistant: creates a short-lived Gemini Live token (same strict AI limiter).
+  app.use("/api/voice", aiLimiter, voiceRoutes);
   app.use("/api/auth", authRoutes);
   app.use("/api/reviews", reviewRoutes);
   app.use("/api/doctors", doctorRoutes);

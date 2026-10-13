@@ -16,6 +16,7 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useNavigate, useLocation } from "react-router-dom";
 import { CallInvites } from "./video/CallInvites";
+import { VoiceAssistant } from "./voice/VoiceAssistant";
 import {
   CalendarPlus,
   CalendarDays,
@@ -307,6 +308,8 @@ export function Layout() {
 
       {/* Floating AI assistant, available on every portal page. */}
       <ChatBot />
+      {/* "Talk to Poly" AI voice assistant - Patient Portal only (not for doctors or admins). */}
+      {user.role === "patient" && <VoiceAssistant />}
       {/* "Doctor/patient has joined your video consultation" pop-ups. */}
       <CallInvites />
     </div>

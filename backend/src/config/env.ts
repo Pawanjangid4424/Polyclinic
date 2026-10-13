@@ -24,6 +24,8 @@ export const env = {
   NODE_ENV: process.env.NODE_ENV || "development",
   GEMINI_API_KEY: process.env.GEMINI_API_KEY || "",
   GEMINI_MODEL: process.env.GEMINI_MODEL || "gemini-3.1-flash-lite",
+  // Real-time voice model used by the AI voice assistant (Gemini Live API).
+  GEMINI_LIVE_MODEL: process.env.GEMINI_LIVE_MODEL || "gemini-3.8-live",
   SEED_ADMIN_EMAIL: process.env.SEED_ADMIN_EMAIL || "admin@clinic.com",
   SEED_ADMIN_PASSWORD: process.env.SEED_ADMIN_PASSWORD || "Admin@123",
   // Optional TURN server for video calls on strict networks (e.g. some college/office WiFi).

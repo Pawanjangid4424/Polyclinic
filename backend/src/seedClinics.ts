@@ -169,15 +169,18 @@ export async function seedClinicData(): Promise<void> {
     const slot = await Slot.findOne({ doctor: doctor._id, isActive: true, mode: { $ne: "video" } }).sort({ dayOfWeek: 1, startTime: 1 });
     if (!slot) continue;
 
-    // Most recent past date on the slot's weekday; earlier visits go back one week each.
+    // Most recent PAST date on the slot's weekday (1-7 days ago); earlier visits go back one
+    // week each.
     const last = new Date();
-    last.setDate(last.getDate() - 1 - ((last.getDay() - slot.dayOfWeek + 7) % 7));
+    last.setDate(last.getDate() - (((last.getDay() - slot.dayOfWeek + 7) % 7) || 7));
     const visits = 2 + Math.floor(random() * 6); // 2-7 past visits
     const visitors = [...patients].sort(() => random() - 0.5).slice(0, visits);
 
     for (const [week, patient] of visitors.entries()) {
       const day = new Date(last);
       day.setDate(day.getDate() - 7 * week);
+      // Never create a second booking for the same doctor, slot and date (unique index).
+      if (await Appointment.exists({ doctor: doctor._id, slot: slot._id, date: ymd(day) })) continue;
       const appt = await Appointment.create({
         patient: patient._id,
         doctor: doctor._id,

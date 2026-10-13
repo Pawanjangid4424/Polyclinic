@@ -47,6 +47,7 @@ import { HeroSlider } from "../components/landing/HeroSlider";
 import { SpecialitySlider } from "../components/landing/SpecialitySlider";
 import { DoctorSlider } from "../components/landing/DoctorSlider";
 import { Faq } from "../components/landing/Faq";
+import { VoiceAssistant } from "../components/voice/VoiceAssistant";
 import { SymptomChecker } from "../components/SymptomChecker";
 import { ChatBot } from "../components/ChatBot";
 import { WHO_WE_ARE_STRIP } from "../lib/landingImages";
@@ -528,6 +529,8 @@ export default function Landing() {
       </footer>
 
       <ChatBot />
+      {/* "Talk to Poly" AI voice assistant for visitors (booking needs login). */}
+      <VoiceAssistant />
     </div>
   );
 }

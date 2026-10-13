@@ -31,12 +31,15 @@ import { seedClinicData } from "./seedClinics";
 import { hashPassword } from "./utils/password";
 import { env } from "./config/env";
 
-/** Next calendar date (YYYY-MM-DD) on/after today that falls on `dayOfWeek`. */
+/**
+ * Next calendar date (YYYY-MM-DD) on/after today that falls on `dayOfWeek`. Uses the LOCAL
+ * date (toISOString would give the UTC date, which is "yesterday" in India before 5:30 AM).
+ */
 function nextDateForWeekday(dayOfWeek: number): string {
   const d = new Date();
   const diff = (dayOfWeek - d.getDay() + 7) % 7;
   d.setDate(d.getDate() + diff);
-  return d.toISOString().slice(0, 10);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
 interface SeedResult {

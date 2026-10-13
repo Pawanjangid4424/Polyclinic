@@ -171,9 +171,21 @@ export default function BookAppointment() {
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {filtered.map((d, i) => (
+            // The whole card opens the doctor's profile (mouse, touch, or Enter/Space on the
+            // keyboard). The buttons inside keep their own action.
             <div
               key={d._id}
-              className="card card-hover flex flex-col"
+              role="button"
+              tabIndex={0}
+              aria-label={`View profile of ${d.user.name}`}
+              onClick={() => openProfile(d)}
+              onKeyDown={(e) => {
+                if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+                  e.preventDefault();
+                  openProfile(d);
+                }
+              }}
+              className="card card-hover flex cursor-pointer flex-col focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
               style={{ animation: "var(--animate-slide-up)", animationDelay: `${i * 40}ms` }}
             >
               <div className="flex items-center gap-3">
@@ -211,7 +223,8 @@ export default function BookAppointment() {
               {d.bio && <p className="mt-3 line-clamp-2 text-sm text-slate-500">{d.bio}</p>}
 
               {/* mt-auto pushes the buttons to the bottom so cards in a row line up. */}
-              <div className="mt-auto space-y-2 pt-4">
+              {/* stopPropagation: these buttons do their own job instead of also opening the card. */}
+              <div className="mt-auto space-y-2 pt-4" onClick={(e) => e.stopPropagation()}>
                 <div className="grid grid-cols-2 gap-2">
                   <button className="btn-primary btn-sm" onClick={() => openProfile(d)}>
                     <BadgeCheck size={15} /> View Profile
@@ -451,7 +464,13 @@ function BookingForm({ doctor, mode, onDone }: { doctor: DirectoryDoctor; mode: 
       const daySlots = slots
         .filter((s) => s.dayOfWeek === d.weekday)
         .sort((a, b) => a.startTime.localeCompare(b.startTime));
-      return { ...d, slots: daySlots, free: daySlots.filter((s) => stateOf(s, d.iso) === "free").length };
+      return {
+        ...d,
+        slots: daySlots,
+        free: daySlots.filter((s) => stateOf(s, d.iso) === "free").length,
+        // Booked by patients (a day with no free time but no bookings is "over", not "full").
+        booked: daySlots.filter((s) => stateOf(s, d.iso) === "booked").length,
+      };
     })
     .filter((d) => d.slots.length > 0);
 
@@ -556,8 +575,9 @@ function BookingForm({ doctor, mode, onDone }: { doctor: DirectoryDoctor; mode: 
               >
                 <span className="font-semibold">{label}</span>
                 <span className="text-sm font-bold">{d.date.getDate()} {d.date.toLocaleDateString("en-IN", { month: "short" })}</span>
-                <span className={`mt-0.5 text-[10px] font-semibold ${d.free === 0 ? "text-rose-400" : selected ? "" : "text-emerald-600"}`}>
-                  {d.free === 0 ? "Full" : `${d.free} free`}
+                {/* "Full" only when patients booked the slots; "Time over" when the times have passed. */}
+                <span className={`mt-0.5 text-[10px] font-semibold ${d.free > 0 ? (selected ? "" : "text-emerald-600") : d.booked > 0 ? "text-rose-400" : "text-slate-400"}`}>
+                  {d.free > 0 ? `${d.free} free` : d.booked > 0 ? "Full" : "Time over"}
                 </span>
               </button>
             );
@@ -602,7 +622,11 @@ function BookingForm({ doctor, mode, onDone }: { doctor: DirectoryDoctor; mode: 
             })}
           </div>
           {selectedDay.free === 0 && (
-            <p className="mt-2 text-xs text-rose-600">No free time on this day - please choose another date.</p>
+            <p className="mt-2 text-xs text-rose-600">
+              {selectedDay.booked > 0
+                ? "No free time on this day - please choose another date."
+                : "All times on this day have already passed - please choose another date."}
+            </p>
           )}
         </div>
       )}

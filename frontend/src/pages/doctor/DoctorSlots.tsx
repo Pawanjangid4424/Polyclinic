@@ -12,7 +12,7 @@
 
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
-import { Plus, Clock, Trash2, Power, Video, Building2 } from "lucide-react";
+import { Plus, Clock, Trash2, Power, Video, Building2, AlertTriangle } from "lucide-react";
 import { api, apiError } from "../../api/client";
 import type { ConsultMode, Slot } from "../../api/types";
 import { SkeletonList } from "../../components/ui/Skeleton";
@@ -20,6 +20,19 @@ import { EmptyState } from "../../components/ui/EmptyState";
 import { useConfirm } from "../../components/ui/ConfirmDialog";
 import { DAYS, formatSlotTime, timePeriod } from "../../lib/format";
 import { useLive } from "../../context/RealtimeContext";
+import { TimePicker12 } from "../../components/ui/TimePicker12";
+
+/**
+ * Part of the day for the slot preview. Unlike the shared timePeriod(), times before 5 AM are
+ * called "Night", so a slot typed as 02:10 (2:10 AM) is clearly not mistaken for 2:10 PM.
+ */
+function partOfDay(time: string): string {
+  const h = Number(time.split(":")[0]);
+  if (h < 5) return "Night";
+  if (h < 12) return "Morning";
+  if (h < 17) return "Afternoon";
+  return "Evening";
+}
 
 /** Page component. `form` holds the values of the "add slot" form (default Monday 09:00-09:30). */
 export default function DoctorSlots() {
@@ -108,8 +121,7 @@ export default function DoctorSlots() {
       </div>
 
       {/*
-        Add-slot form. type="time" shows the browser's time picker and produces "HH:mm"
-        values.
+        Add-slot form. The 12-hour pickers (hour, minute, AM/PM) produce "HH:mm" values.
       */}
       <form onSubmit={add} className="card flex flex-wrap items-end gap-3">
         {/* Slot type: two big toggle buttons (aria-pressed tells screen readers which is on). */}
@@ -154,27 +166,52 @@ export default function DoctorSlots() {
             ))}
           </select>
         </div>
+        {/* 12-hour pickers with AM/PM buttons (values stay "HH:mm" for the server). */}
         <div>
-          <label className="label">Start</label>
-          <input
-            className="input"
-            type="time"
+          <label className="label" htmlFor="slot-start-hour">Start</label>
+          <TimePicker12
+            id="slot-start"
+            label="Start time"
             value={form.startTime}
-            onChange={(e) => setForm((f) => ({ ...f, startTime: e.target.value }))}
+            onChange={(startTime) => setForm((f) => ({ ...f, startTime }))}
           />
         </div>
         <div>
-          <label className="label">End</label>
-          <input
-            className="input"
-            type="time"
+          <label className="label" htmlFor="slot-end-hour">End</label>
+          <TimePicker12
+            id="slot-end"
+            label="End time"
             value={form.endTime}
-            onChange={(e) => setForm((f) => ({ ...f, endTime: e.target.value }))}
+            onChange={(endTime) => setForm((f) => ({ ...f, endTime }))}
           />
         </div>
         <button className={`btn-primary ${form.mode === "video" ? "!bg-violet-600 hover:!bg-violet-700" : ""}`} disabled={busy}>
           <Plus size={16} /> {busy ? "Adding…" : form.mode === "video" ? "Add video slot" : "Add slot"}
         </button>
+
+        {/*
+          Preview in plain words (12-hour clock + part of the day), so the doctor can see that
+          "02:10" means 2:10 AM. Times before 6 AM get a warning.
+        */}
+        <div className="w-full space-y-1.5 text-sm">
+          {form.startTime && form.endTime && form.startTime >= form.endTime ? (
+            <p className="text-rose-600">End time must be after the start time.</p>
+          ) : (
+            <p className="text-slate-600">
+              Patients will see:{" "}
+              <span className="font-semibold text-slate-800">
+                {DAYS[form.dayOfWeek]} · {formatSlotTime(form.startTime, form.endTime)}
+              </span>{" "}
+              <span className="badge bg-slate-100 text-slate-600">{partOfDay(form.startTime)}</span>
+            </p>
+          )}
+          {form.startTime && form.startTime < "06:00" && (
+            <p className="flex items-start gap-1.5 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+              <AlertTriangle size={14} className="mt-0.5 shrink-0" />
+              This is at night ({formatSlotTime(form.startTime, form.endTime)}). For the afternoon or evening, press PM.
+            </p>
+          )}
+        </div>
       </form>
 
       {loading ? (
