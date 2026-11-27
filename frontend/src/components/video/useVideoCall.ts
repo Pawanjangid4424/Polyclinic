@@ -49,6 +49,9 @@ export function useVideoCall(session: VideoSession | null) {
   const [peerPresent, setPeerPresent] = useState(false);
   const [mediaProblem, setMediaProblem] = useState<MediaProblem>(null);
   const [connectedAt, setConnectedAt] = useState<number | null>(null);
+  // Which camera is used (front = "user", back = "environment") and whether there is a second one.
+  const [facing, setFacing] = useState<"user" | "environment">("user");
+  const [canSwitchCamera, setCanSwitchCamera] = useState(false);
 
   // --- connection internals (refs: they change without re-rendering)
   const pcRef = useRef<RTCPeerConnection | null>(null);
@@ -98,6 +101,13 @@ export function useVideoCall(session: VideoSession | null) {
         setLocalStream(stream);
         setMedia({ audio: stream.getAudioTracks().length > 0, video: stream.getVideoTracks().length > 0, screen: false });
         setMediaProblem(constraints.video ? null : "no-device");
+        // Show the "switch camera" button only on devices with more than one camera (phones).
+        if (stream.getVideoTracks().length) {
+          navigator.mediaDevices
+            .enumerateDevices()
+            .then((list) => setCanSwitchCamera(list.filter((d) => d.kind === "videoinput").length > 1))
+            .catch(() => setCanSwitchCamera(false));
+        }
         return;
       } catch (err) {
         lastError = err;
@@ -358,6 +368,54 @@ export function useVideoCall(session: VideoSession | null) {
     updateMedia({ ...mediaRef.current, video: track.enabled });
   }
 
+  /**
+   * Switches between the front and the back camera (phones). Most phones can open only one
+   * camera at a time, so the current one is stopped first. If the other camera cannot be opened,
+   * the previous camera is opened again so the call keeps its video.
+   */
+  async function switchCamera() {
+    const stream = localRef.current;
+    const old = stream?.getVideoTracks()[0];
+    if (!stream || !old) return;
+    const next: "user" | "environment" = facing === "user" ? "environment" : "user";
+    const wasOn = old.enabled;
+    const quality = { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } };
+    const oldDevice = old.getSettings().deviceId;
+    old.stop();
+
+    let fresh: MediaStream | null = null;
+    let nowFacing = next;
+    try {
+      fresh = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { exact: next }, ...quality } });
+    } catch {
+      // No "back"/"front" label (e.g. two webcams on a laptop): use the next camera in the list.
+      try {
+        const cams = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput");
+        const other = cams.find((d) => d.deviceId !== oldDevice);
+        if (other) fresh = await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: other.deviceId }, ...quality } });
+      } catch {
+        fresh = null;
+      }
+      if (!fresh) {
+        nowFacing = facing;
+        try {
+          fresh = await navigator.mediaDevices.getUserMedia({ video: oldDevice ? { deviceId: { exact: oldDevice }, ...quality } : quality });
+        } catch {
+          updateMedia({ ...mediaRef.current, video: false });
+          return;
+        }
+      }
+    }
+    const track = fresh.getVideoTracks()[0];
+    track.enabled = wasOn;
+    const updated = new MediaStream([...stream.getAudioTracks(), track]);
+    localRef.current = updated;
+    setLocalStream(updated);
+    setFacing(nowFacing);
+    // While sharing the screen, the screen stays on; the new camera is used after sharing stops.
+    if (!screenTrackRef.current) await sendVideoTrack(track);
+  }
+
   /** Replaces the video we send (camera <-> screen) on the open connection. */
   async function sendVideoTrack(track: MediaStreamTrack | null) {
     const pc = pcRef.current;
@@ -416,6 +474,9 @@ export function useVideoCall(session: VideoSession | null) {
     mediaProblem,
     connectedAt,
     canShareScreen: typeof navigator !== "undefined" && !!navigator.mediaDevices?.getDisplayMedia,
+    canSwitchCamera,
+    facing,
+    switchCamera,
     startMedia,
     join,
     leave,

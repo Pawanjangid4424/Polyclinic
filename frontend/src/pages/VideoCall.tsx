@@ -33,6 +33,7 @@ import {
   RefreshCw,
   CalendarDays,
   Stethoscope,
+  SwitchCamera,
 } from "lucide-react";
 import { api, apiError } from "../api/client";
 import type { VideoSession } from "../api/types";
@@ -275,9 +276,10 @@ function Lobby({ session, call, peerName, online }: { session: VideoSession; cal
 
         <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr] lg:items-center">
           {/* Camera preview */}
-          <div className="relative aspect-video overflow-hidden rounded-3xl bg-slate-900 ring-1 ring-white/10">
+          {/* Upright on phones, wide on larger screens - like the camera itself. */}
+          <div className="relative aspect-[3/4] overflow-hidden rounded-3xl bg-slate-900 ring-1 ring-white/10 sm:aspect-video">
             {hasVideo && call.media.video ? (
-              <StreamVideo stream={call.localStream} muted mirror />
+              <StreamVideo stream={call.localStream} muted mirror={call.facing === "user"} />
             ) : (
               <div className="grid h-full place-items-center">
                 <div className="flex flex-col items-center gap-3 text-slate-400">
@@ -293,6 +295,11 @@ function Lobby({ session, call, peerName, online }: { session: VideoSession; cal
               <ControlButton onClick={call.toggleCamera} active={call.media.video} label={call.media.video ? "Camera off" : "Camera on"} disabled={!hasVideo}>
                 {call.media.video ? <Video size={20} /> : <VideoOff size={20} />}
               </ControlButton>
+              {call.canSwitchCamera && (
+                <ControlButton onClick={() => void call.switchCamera()} active label={call.facing === "user" ? "Back camera" : "Front camera"}>
+                  <SwitchCamera size={20} />
+                </ControlButton>
+              )}
             </div>
           </div>
 
@@ -434,14 +441,15 @@ function InCall({ session, call, peerName }: { session: VideoSession; call: Call
       <main className="relative mx-2 mb-2 flex-1 overflow-hidden rounded-3xl bg-slate-900 ring-1 ring-white/10 sm:mx-4">
         {/* The remote <video> stays mounted so the other person's AUDIO keeps playing even when
             their camera is off (it is just hidden behind the avatar). */}
-        {/* The whole picture is always shown (never cropped), so a phone held upright is not cut
-            off on a wide screen. A soft, blurred copy fills the empty space behind it; it is
-            muted so the sound is not played twice. */}
-        {call.remoteStream && showRemoteVideo && (
-          <StreamVideo stream={call.remoteStream} muted className="pointer-events-none absolute inset-0 scale-110 opacity-40 blur-2xl" />
-        )}
+        {/* The other person's video fills the whole call area: wide on a desktop, upright on a
+            phone. If the shapes differ (a phone held upright, seen on a desktop), the picture is
+            kept anchored near the top so the face stays visible. A shared screen is never cut. */}
         {call.remoteStream && (
-          <StreamVideo stream={call.remoteStream} contain className={`relative ${showRemoteVideo ? "" : "invisible"}`} />
+          <StreamVideo
+            stream={call.remoteStream}
+            contain={call.peerMedia.screen}
+            className={`${call.peerMedia.screen ? "" : "object-[center_25%]"} ${showRemoteVideo ? "" : "invisible"}`}
+          />
         )}
 
         {!showRemoteVideo && (
@@ -486,7 +494,7 @@ function InCall({ session, call, peerName }: { session: VideoSession; call: Call
           {call.media.screen ? (
             <StreamVideo stream={call.screenStream} muted contain />
           ) : call.media.video && call.localStream?.getVideoTracks().length ? (
-            <StreamVideo stream={call.localStream} muted mirror onSize={onSelfSize} />
+            <StreamVideo stream={call.localStream} muted mirror={call.facing === "user"} onSize={onSelfSize} />
           ) : (
             <div className="grid h-full place-items-center"><Avatar name={myName} size="sm" /></div>
           )}
@@ -504,6 +512,11 @@ function InCall({ session, call, peerName }: { session: VideoSession; call: Call
         <ControlButton onClick={call.toggleCamera} active={call.media.video} label={call.media.video ? "Stop video" : "Start video"} disabled={!call.localStream?.getVideoTracks().length}>
           {call.media.video ? <Video size={20} /> : <VideoOff size={20} />}
         </ControlButton>
+        {call.canSwitchCamera && (
+          <ControlButton onClick={() => void call.switchCamera()} active label={call.facing === "user" ? "Back camera" : "Front camera"} disabled={call.media.screen}>
+            <SwitchCamera size={20} />
+          </ControlButton>
+        )}
         {call.canShareScreen && (
           <ControlButton
             onClick={() => void (call.media.screen ? call.stopScreenShare() : call.startScreenShare())}
