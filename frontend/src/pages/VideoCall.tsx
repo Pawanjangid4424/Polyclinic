@@ -34,10 +34,17 @@ import {
   CalendarDays,
   Stethoscope,
   SwitchCamera,
+  MessageSquare,
+  ImagePlus,
+  SendHorizontal,
+  X,
+  Download,
+  Smartphone,
+  RotateCw,
 } from "lucide-react";
 import { api, apiError } from "../api/client";
 import type { VideoSession } from "../api/types";
-import { useVideoCall, type CallStatus } from "../components/video/useVideoCall";
+import { useVideoCall, resizePhoto, type CallStatus, type ChatMessage } from "../components/video/useVideoCall";
 import { clock } from "../components/video/callWindow";
 import { formatDate, formatSlotTime } from "../lib/format";
 import { doctorPhotoByName } from "../lib/landingImages";
@@ -211,6 +218,189 @@ function Avatar({ name, size = "lg" }: { name: string; size?: "lg" | "sm" }) {
 }
 
 /** One round control button with a label underneath (desktop) and a tooltip. */
+/**
+ * Chat during the call: text and photos, seen by both people at once. On a phone it opens as a
+ * sheet from the bottom; on a larger screen it sits beside the video. Photos can be opened large
+ * and downloaded. Messages are not stored anywhere after the call.
+ */
+function ChatPanel({
+  messages,
+  peerName,
+  onSend,
+  onClose,
+}: {
+  messages: ChatMessage[];
+  peerName: string;
+  onSend: (text: string, image?: string) => Promise<boolean>;
+  onClose: () => void;
+}) {
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [viewing, setViewing] = useState<string | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  // Always show the newest message.
+  useEffect(() => {
+    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
+  }, [messages.length]);
+
+  async function submit(e?: React.FormEvent) {
+    e?.preventDefault();
+    if (!text.trim() || busy) return;
+    setBusy(true);
+    const ok = await onSend(text);
+    setBusy(false);
+    if (ok) setText("");
+    else toast.error("Message could not be sent. Please try again.");
+  }
+
+  async function attach(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = ""; // the same photo can be chosen again
+    if (!file) return;
+    setBusy(true);
+    try {
+      const image = await resizePhoto(file);
+      const ok = await onSend(text, image);
+      if (ok) setText("");
+      else toast.error("Photo could not be sent. Please try again.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Photo could not be sent.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const time = (at: number) => new Date(at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+
+  return (
+    <aside className="fixed inset-x-0 bottom-0 z-40 flex h-[65dvh] flex-col rounded-t-3xl bg-slate-900 shadow-2xl ring-1 ring-white/10 sm:static sm:z-auto sm:h-auto sm:w-80 sm:rounded-3xl lg:w-96">
+      <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
+        <div>
+          <p className="font-semibold">Chat</p>
+          <p className="text-xs text-slate-400">With {peerName} · not saved after the call</p>
+        </div>
+        <button type="button" onClick={onClose} aria-label="Close chat" className="grid h-9 w-9 place-items-center rounded-full text-slate-300 hover:bg-white/10">
+          <X size={18} />
+        </button>
+      </div>
+
+      <div ref={listRef} className="flex-1 space-y-3 overflow-y-auto px-4 py-3">
+        {messages.length === 0 && (
+          <p className="mt-8 text-center text-sm text-slate-500">
+            Send a message or a photo – for example a report or a prescription. Both of you see it instantly.
+          </p>
+        )}
+        {messages.map((m) => (
+          <div key={m.id} className={`flex flex-col ${m.mine ? "items-end" : "items-start"}`}>
+            <div className={`max-w-[85%] overflow-hidden rounded-2xl text-sm ${m.mine ? "rounded-br-md bg-violet-600 text-white" : "rounded-bl-md bg-white/10 text-slate-100"}`}>
+              {m.image && (
+                <button type="button" onClick={() => setViewing(m.image!)} className="block" title="Open photo">
+                  <img src={m.image} alt={`Photo from ${m.name}`} className="max-h-56 w-full object-cover" />
+                </button>
+              )}
+              {m.text && <p className="whitespace-pre-wrap break-words px-3 py-2">{m.text}</p>}
+            </div>
+            <span className="mt-1 text-[11px] text-slate-500">{m.mine ? "You" : m.name} · {time(m.at)}</span>
+          </div>
+        ))}
+      </div>
+
+      <form onSubmit={submit} className="flex items-center gap-2 border-t border-white/10 p-3">
+        <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={attach} />
+        <button
+          type="button"
+          onClick={() => fileRef.current?.click()}
+          disabled={busy}
+          aria-label="Attach a photo"
+          title="Attach a photo"
+          className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/10 text-slate-200 hover:bg-white/20 disabled:opacity-40"
+        >
+          <ImagePlus size={18} />
+        </button>
+        <input
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          maxLength={2000}
+          placeholder="Type a message…"
+          className="h-10 min-w-0 flex-1 rounded-full bg-white/10 px-4 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-violet-500"
+        />
+        <button
+          type="submit"
+          disabled={busy || !text.trim()}
+          aria-label="Send"
+          className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-violet-600 text-white hover:bg-violet-500 disabled:opacity-40"
+        >
+          {busy ? <Loader2 size={18} className="animate-spin" /> : <SendHorizontal size={18} />}
+        </button>
+      </form>
+
+      {/* Photo opened large */}
+      {viewing && (
+        <div className="fixed inset-0 z-50 flex flex-col bg-black/90 p-4" onClick={() => setViewing(null)}>
+          <div className="flex justify-end gap-2">
+            <a href={viewing} download="consultation-photo.jpg" onClick={(e) => e.stopPropagation()} className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-2 text-sm hover:bg-white/20">
+              <Download size={16} /> Download
+            </a>
+            <button type="button" aria-label="Close photo" className="grid h-9 w-9 place-items-center rounded-full bg-white/10 hover:bg-white/20">
+              <X size={18} />
+            </button>
+          </div>
+          <img src={viewing} alt="Shared photo" className="m-auto max-h-full max-w-full object-contain" />
+        </div>
+      )}
+    </aside>
+  );
+}
+
+/**
+ * Shown when the call starts: a tip for the best picture. On a phone held upright it asks to
+ * turn the phone sideways, and it closes by itself as soon as the phone is turned. On a computer
+ * it reminds to keep the camera horizontal and at eye level.
+ */
+function OrientationTip() {
+  const [isPhone] = useState(
+    () => window.matchMedia("(pointer: coarse)").matches && Math.min(window.screen.width, window.screen.height) < 768
+  );
+  const [open, setOpen] = useState(() => (isPhone ? window.matchMedia("(orientation: portrait)").matches : true));
+
+  useEffect(() => {
+    if (!isPhone) return;
+    const portrait = window.matchMedia("(orientation: portrait)");
+    const onChange = () => {
+      if (!portrait.matches) setOpen(false);
+    };
+    portrait.addEventListener("change", onChange);
+    return () => portrait.removeEventListener("change", onChange);
+  }, [isPhone]);
+
+  if (!open) return null;
+  return (
+    <div className="absolute inset-0 z-30 grid place-items-center bg-black/50 p-6 backdrop-blur-sm">
+      <div className="w-full max-w-sm rounded-3xl bg-slate-900 p-6 text-center shadow-2xl ring-1 ring-white/10">
+        <div className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-violet-600/20 text-violet-300">
+          {isPhone ? <Smartphone size={30} className="rotate-90" /> : <Video size={30} />}
+        </div>
+        <p className="mt-4 text-lg font-bold">For the best view</p>
+        <p className="mt-2 text-sm text-slate-300">
+          {isPhone
+            ? "Turn your phone sideways (horizontal). The doctor and the patient will then see each other fully on every screen."
+            : "Keep your camera horizontal and at eye level, with light falling on your face – not from a window behind you."}
+        </p>
+        {isPhone && (
+          <p className="mt-3 inline-flex items-center gap-1.5 text-xs text-slate-400">
+            <RotateCw size={13} /> This message closes when you turn the phone.
+          </p>
+        )}
+        <button type="button" onClick={() => setOpen(false)} className="mt-5 h-11 w-full rounded-2xl bg-violet-600 font-semibold text-white hover:bg-violet-500">
+          Got it
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function ControlButton({
   onClick,
   active = true,
@@ -424,6 +614,21 @@ function InCall({ session, call, peerName }: { session: VideoSession; call: Call
   }, []);
   const fillStage = !call.peerMedia.screen && remoteRatio >= 1 === stageRatio >= 1;
 
+  // Chat: panel open/closed, unread messages from the other person, and a pop-up for new ones.
+  const [chatOpen, setChatOpen] = useState(false);
+  const [seen, setSeen] = useState(0);
+  const peerCount = call.messages.filter((m) => !m.mine).length;
+  const unread = chatOpen ? 0 : peerCount - seen;
+  useEffect(() => {
+    if (chatOpen) setSeen(peerCount);
+  }, [chatOpen, peerCount]);
+  const lastPeer = [...call.messages].reverse().find((m) => !m.mine);
+  useEffect(() => {
+    if (!lastPeer || chatOpen) return;
+    toast(`${lastPeer.name}: ${lastPeer.text ?? "sent a photo"}`, { icon: "💬", id: `chat-${lastPeer.id}` });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lastPeer?.id]);
+
   // Text in the middle of the screen when there is no video to show.
   const centreText =
     call.status === "waiting"
@@ -455,7 +660,9 @@ function InCall({ session, call, peerName }: { session: VideoSession; call: Call
       </header>
 
       {/* Stage */}
-      <main ref={stageRef} className="relative mx-2 mb-2 flex-1 overflow-hidden rounded-3xl bg-slate-950 ring-1 ring-white/10 sm:mx-4">
+      <div className="flex min-h-0 flex-1 gap-3 px-2 pb-2 sm:px-4">
+      <main ref={stageRef} className="relative min-w-0 flex-1 overflow-hidden rounded-3xl bg-slate-950 ring-1 ring-white/10">
+        <OrientationTip />
         {/* The remote <video> stays mounted so the other person's AUDIO keeps playing even when
             their camera is off (it is just hidden behind the avatar). */}
         {/* Mixed devices are handled without cutting faces:
@@ -523,6 +730,10 @@ function InCall({ session, call, peerName }: { session: VideoSession; call: Call
           </span>
         </DraggablePip>
       </main>
+      {chatOpen && (
+        <ChatPanel messages={call.messages} peerName={peerName} onSend={call.sendChat} onClose={() => setChatOpen(false)} />
+      )}
+      </div>
 
       {/* Controls */}
       <footer className="flex items-start justify-center gap-3 px-4 pb-5 pt-2 sm:gap-5">
@@ -546,6 +757,16 @@ function InCall({ session, call, peerName }: { session: VideoSession; call: Call
             {call.media.screen ? <MonitorOff size={20} /> : <MonitorUp size={20} />}
           </ControlButton>
         )}
+        <div className="relative">
+          <ControlButton onClick={() => setChatOpen((o) => !o)} active={!chatOpen} label="Chat">
+            <MessageSquare size={20} />
+          </ControlButton>
+          {unread > 0 && (
+            <span className="pointer-events-none absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-rose-500 px-1 text-[11px] font-bold">
+              {unread > 9 ? "9+" : unread}
+            </span>
+          )}
+        </div>
         <ControlButton onClick={call.leave} danger label="End call">
           <PhoneOff size={22} />
         </ControlButton>

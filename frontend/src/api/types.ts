@@ -126,7 +126,7 @@ export interface CallSignal {
   appointmentId: string;
   from: "doctor" | "patient";
   fromName: string;
-  type: "hello" | "ready" | "offer" | "answer" | "ice" | "media" | "leave";
+  type: "hello" | "ready" | "offer" | "answer" | "ice" | "media" | "leave" | "chat";
   data: unknown;
 }
 

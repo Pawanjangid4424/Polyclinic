@@ -36,6 +36,42 @@ export interface MediaState {
 /** Result of asking for camera + microphone. */
 type MediaProblem = "blocked" | "no-device" | null;
 
+/** One chat message in the call. `image` is a photo as a data URL (already resized). */
+export interface ChatMessage {
+  id: string;
+  mine: boolean;
+  name: string;
+  text?: string;
+  image?: string;
+  at: number;
+}
+
+/**
+ * Turns a chosen photo into a small JPEG (longest side max 1280 px) so it is sent quickly and
+ * stays under the server's size limit. Works for photos taken with the phone camera too.
+ */
+export async function resizePhoto(file: File, maxSide = 1280): Promise<string> {
+  if (!file.type.startsWith("image/")) throw new Error("Please choose a photo (JPEG, PNG or WebP).");
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("This browser cannot prepare the photo.");
+  ctx.fillStyle = "#fff"; // transparent PNGs get a white background in JPEG
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  let quality = 0.82;
+  let url = canvas.toDataURL("image/jpeg", quality);
+  while (url.length > 1_400_000 && quality > 0.4) {
+    quality -= 0.1;
+    url = canvas.toDataURL("image/jpeg", quality);
+  }
+  return url;
+}
+
 export function useVideoCall(session: VideoSession | null) {
   const isDoctor = session?.role === "doctor";
 
@@ -51,6 +87,8 @@ export function useVideoCall(session: VideoSession | null) {
   const [connectedAt, setConnectedAt] = useState<number | null>(null);
   // Which camera is used (front = "user", back = "environment") and whether there is a second one.
   const [facing, setFacing] = useState<"user" | "environment">("user");
+  // Chat during the call (text and photos). Kept only in this page - never stored on the server.
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [canSwitchCamera, setCanSwitchCamera] = useState(false);
 
   // --- connection internals (refs: they change without re-rendering)
@@ -286,6 +324,17 @@ export function useVideoCall(session: VideoSession | null) {
       case "media":
         setPeerMedia({ audio: !!data.audio, video: !!data.video, screen: !!data.screen });
         return;
+      case "chat": {
+        const m = (signal.data ?? {}) as { id?: unknown; text?: unknown; image?: unknown };
+        const text = typeof m.text === "string" ? m.text : undefined;
+        const image = typeof m.image === "string" && m.image.startsWith("data:image/") ? m.image : undefined;
+        if (!text && !image) return;
+        const msgId = typeof m.id === "string" ? m.id : `${Date.now()}`;
+        setMessages((list) =>
+          list.some((x) => x.id === msgId) ? list : [...list, { id: msgId, mine: false, name: signal.fromName, text, image, at: Date.now() }]
+        );
+        return;
+      }
       case "leave":
         setPeerPresent(false);
         setPeerMedia({ audio: true, video: true, screen: false });
@@ -366,6 +415,26 @@ export function useVideoCall(session: VideoSession | null) {
     if (!track) return;
     track.enabled = !track.enabled;
     updateMedia({ ...mediaRef.current, video: track.enabled });
+  }
+
+  /**
+   * Sends a chat message (text and/or one photo) to the other person. The message is passed on
+   * by the server's live channel - not stored. Returns false if it could not be sent.
+   */
+  async function sendChat(text: string, image?: string): Promise<boolean> {
+    const clean = text.trim();
+    if ((!clean && !image) || !idRef.current) return false;
+    const msgId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    try {
+      await api.post(`/video/${idRef.current}/signal`, {
+        type: "chat",
+        data: { id: msgId, ...(clean ? { text: clean } : {}), ...(image ? { image } : {}) },
+      });
+      setMessages((list) => [...list, { id: msgId, mine: true, name: "You", text: clean || undefined, image, at: Date.now() }]);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   /**
@@ -477,6 +546,8 @@ export function useVideoCall(session: VideoSession | null) {
     canSwitchCamera,
     facing,
     switchCamera,
+    messages,
+    sendChat,
     startMedia,
     join,
     leave,

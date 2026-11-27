@@ -125,11 +125,37 @@ router.get(
  *   ice    - one network candidate
  *   media  - my mic / camera / screen-share state, so the other side can show icons
  *   leave  - "I left the call"
+ *   chat   - a chat message (text and/or a photo) for the other person
  */
-const signalSchema = z.object({
-  type: z.enum(["hello", "ready", "offer", "answer", "ice", "media", "leave"]),
-  data: z.unknown().optional(),
-});
+/**
+ * chat - one chat message during the call: text and/or one photo (resized in the browser).
+ *        Like the video, chat is only passed on to the other person and never stored.
+ */
+const chatSchema = z
+  .object({
+    id: z.string().min(1).max(64),
+    text: z.string().trim().max(2000).optional(),
+    image: z
+      .string()
+      .max(1_500_000, "Photo is too large")
+      .regex(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/, "Only JPEG, PNG or WebP photos can be sent")
+      .optional(),
+  })
+  .strict()
+  .refine((m) => !!m.text || !!m.image, "Message is empty");
+
+const signalSchema = z
+  .object({
+    type: z.enum(["hello", "ready", "offer", "answer", "ice", "media", "leave", "chat"]),
+    data: z.unknown().optional(),
+  })
+  .superRefine((body, ctx) => {
+    if (body.type !== "chat") return;
+    const check = chatSchema.safeParse(body.data);
+    if (!check.success) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["data"], message: check.error.issues[0]?.message ?? "Invalid message" });
+    }
+  });
 
 // POST /api/video/:appointmentId/signal
 router.post(
