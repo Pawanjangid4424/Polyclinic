@@ -118,11 +118,12 @@ export function VoiceAssistant() {
       >
         {/* A pulsing red ring while a voice call is running. */}
         {live && <span className="absolute inset-1 animate-ping rounded-full bg-rose-400/40" />}
-        {/* Solid green circle, so the button is clearly visible even before the picture loads.
-            The picture is a small (8 KB) crop of Poly's face, so it appears almost instantly. */}
-        <span className="relative block h-full w-full overflow-hidden rounded-full bg-brand-600 shadow-lg shadow-brand-600/30 ring-2 ring-white">
-          <img src="/images/poly-launcher.webp" alt="" className="h-full w-full object-cover" draggable={false} />
-        </span>
+        <img
+          src="/images/poly-chatbot-small.webp"
+          alt=""
+          className="relative block h-full w-full object-contain drop-shadow-[0_6px_8px_rgba(15,23,42,0.18)]"
+          draggable={false}
+        />
         <span
           className={`absolute -bottom-0.5 -left-0.5 grid h-6 w-6 place-items-center rounded-full text-white shadow ring-2 ring-white ${
             live ? "bg-rose-500" : "bg-brand-600"
