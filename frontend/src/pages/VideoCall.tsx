@@ -365,6 +365,12 @@ function OrientationTip() {
   );
   const [open, setOpen] = useState(() => (isPhone ? window.matchMedia("(orientation: portrait)").matches : true));
 
+  // Closes by itself after 8 seconds.
+  useEffect(() => {
+    const t = setTimeout(() => setOpen(false), 8000);
+    return () => clearTimeout(t);
+  }, []);
+
   useEffect(() => {
     if (!isPhone) return;
     const portrait = window.matchMedia("(orientation: portrait)");
@@ -376,25 +382,14 @@ function OrientationTip() {
   }, [isPhone]);
 
   if (!open) return null;
+  // A small, short hint at the top of the call - it does not cover the video.
   return (
-    <div className="absolute inset-0 z-30 grid place-items-center bg-black/50 p-6 backdrop-blur-sm">
-      <div className="w-full max-w-sm rounded-3xl bg-slate-900 p-6 text-center shadow-2xl ring-1 ring-white/10">
-        <div className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-violet-600/20 text-violet-300">
-          {isPhone ? <Smartphone size={30} className="rotate-90" /> : <Video size={30} />}
-        </div>
-        <p className="mt-4 text-lg font-bold">For the best view</p>
-        <p className="mt-2 text-sm text-slate-300">
-          {isPhone
-            ? "Turn your phone sideways (horizontal). The doctor and the patient will then see each other fully on every screen."
-            : "Keep your camera horizontal and at eye level, with light falling on your face – not from a window behind you."}
-        </p>
-        {isPhone && (
-          <p className="mt-3 inline-flex items-center gap-1.5 text-xs text-slate-400">
-            <RotateCw size={13} /> This message closes when you turn the phone.
-          </p>
-        )}
-        <button type="button" onClick={() => setOpen(false)} className="mt-5 h-11 w-full rounded-2xl bg-violet-600 font-semibold text-white hover:bg-violet-500">
-          Got it
+    <div className="absolute inset-x-0 top-3 z-30 flex justify-center px-3">
+      <div className="flex items-center gap-2.5 rounded-full bg-slate-900/90 py-2 pl-3 pr-2 text-sm text-white shadow-xl ring-1 ring-white/10 backdrop-blur">
+        {isPhone ? <Smartphone size={16} className="shrink-0 rotate-90 text-violet-300" /> : <RotateCw size={16} className="shrink-0 text-violet-300" />}
+        <span>{isPhone ? "Turn your phone sideways for the best view" : "Keep your camera horizontal for the best view"}</span>
+        <button type="button" onClick={() => setOpen(false)} aria-label="Close tip" className="grid h-7 w-7 shrink-0 place-items-center rounded-full hover:bg-white/10">
+          <X size={14} />
         </button>
       </div>
     </div>
