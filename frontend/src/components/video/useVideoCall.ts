@@ -81,7 +81,12 @@ export function useVideoCall(session: VideoSession | null) {
    */
   const startMedia = useCallback(async () => {
     const attempts: MediaStreamConstraints[] = [
-      { video: { width: { ideal: 1280 }, height: { ideal: 720 } }, audio: { echoCancellation: true, noiseSuppression: true } },
+      {
+        // HD front camera at up to 30 fps. "ideal" values never fail - a weaker camera simply
+        // gives its best resolution.
+        video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } },
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      },
       { video: false, audio: true },
     ];
     let lastError: unknown = null;
@@ -166,6 +171,26 @@ export function useVideoCall(session: VideoSession | null) {
     pc.addTransceiver(video ?? "video", { direction: "sendrecv", streams: [stream] });
   }
 
+  /**
+   * Video quality: without limits WebRTC starts at a low bitrate and often stays blurry. This
+   * allows up to 2.5 Mbps at 30 fps and, when the network is weak, keeps the picture SHARP (a
+   * doctor needs detail) by lowering the frame rate before the resolution.
+   */
+  async function tuneVideoSender(pc: RTCPeerConnection) {
+    const sender = pc.getSenders().find((s) => s.track?.kind === "video");
+    if (!sender) return;
+    try {
+      const params = sender.getParameters();
+      if (!params.encodings || params.encodings.length === 0) params.encodings = [{}];
+      params.encodings[0].maxBitrate = 2_500_000;
+      params.encodings[0].maxFramerate = 30;
+      params.degradationPreference = "maintain-resolution";
+      await sender.setParameters(params);
+    } catch {
+      /* some browsers do not allow every setting - the call still works with defaults */
+    }
+  }
+
   /** Applies network candidates that arrived before the offer/answer they belong to. */
   async function flushIce(pc: RTCPeerConnection, gen: number) {
     const ready = pendingIce.current.filter((p) => p.gen === gen);
@@ -181,6 +206,7 @@ export function useVideoCall(session: VideoSession | null) {
     setStatus("connecting");
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
+    await tuneVideoSender(pc);
     send("offer", { gen, sdp: pc.localDescription });
   }
 
@@ -223,6 +249,7 @@ export function useVideoCall(session: VideoSession | null) {
         }
         const answer = await pc.createAnswer();
         await pc.setLocalDescription(answer);
+        await tuneVideoSender(pc);
         send("answer", { gen: data.gen, sdp: pc.localDescription });
         setStatus((s) => (s === "connected" ? s : "connecting"));
         await flushIce(pc, data.gen);
@@ -336,6 +363,7 @@ export function useVideoCall(session: VideoSession | null) {
     const pc = pcRef.current;
     const transceiver = pc?.getTransceivers().find((t) => t.receiver.track.kind === "video");
     await transceiver?.sender.replaceTrack(track);
+    if (pc) await tuneVideoSender(pc);
   }
 
   /** Starts sharing a screen, window or browser tab (the browser shows its picker). */

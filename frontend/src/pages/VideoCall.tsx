@@ -13,7 +13,7 @@
  * The connection logic itself lives in components/video/useVideoCall.ts.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import {
@@ -105,25 +105,97 @@ function StreamVideo({
   mirror = false,
   contain = false,
   className = "",
+  onSize,
 }: {
   stream: MediaStream | null;
   muted?: boolean;
   mirror?: boolean;
   contain?: boolean;
   className?: string;
+  /** Called with the real picture size (it changes when a phone is rotated). */
+  onSize?: (width: number, height: number) => void;
 }) {
   const ref = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     if (ref.current && ref.current.srcObject !== stream) ref.current.srcObject = stream;
   }, [stream]);
+  const report = () => {
+    const v = ref.current;
+    if (v && onSize && v.videoWidth && v.videoHeight) onSize(v.videoWidth, v.videoHeight);
+  };
   return (
     <video
       ref={ref}
       autoPlay
       playsInline
       muted={muted}
+      onLoadedMetadata={report}
+      onResize={report}
       className={`h-full w-full ${contain ? "object-contain" : "object-cover"} ${mirror ? "-scale-x-100" : ""} ${className}`}
     />
+  );
+}
+
+/**
+ * Your own small video. It can be dragged anywhere inside the call area (mouse or finger) and
+ * takes the shape of your camera: wide on a laptop, tall on a phone held upright.
+ */
+function DraggablePip({ ratio, children }: { ratio: number; children: React.ReactNode }) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ dx: number; dy: number } | null>(null);
+  const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
+  const portrait = ratio < 1;
+
+  // Keeps the box inside the call area (also after the window or phone is rotated).
+  const clamp = useCallback((x: number, y: number) => {
+    const box = boxRef.current;
+    const area = box?.parentElement;
+    if (!box || !area) return { x, y };
+    const maxX = area.clientWidth - box.offsetWidth - 8;
+    const maxY = area.clientHeight - box.offsetHeight - 8;
+    return { x: Math.min(Math.max(8, x), Math.max(8, maxX)), y: Math.min(Math.max(8, y), Math.max(8, maxY)) };
+  }, []);
+
+  useEffect(() => {
+    const onResize = () => setPos((p) => (p ? clamp(p.x, p.y) : p));
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [clamp]);
+
+  function onPointerDown(e: React.PointerEvent<HTMLDivElement>) {
+    const box = boxRef.current;
+    const area = box?.parentElement;
+    if (!box || !area) return;
+    const b = box.getBoundingClientRect();
+    drag.current = { dx: e.clientX - b.left, dy: e.clientY - b.top };
+    box.setPointerCapture(e.pointerId);
+  }
+  function onPointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    const area = boxRef.current?.parentElement;
+    if (!drag.current || !area) return;
+    const a = area.getBoundingClientRect();
+    setPos(clamp(e.clientX - a.left - drag.current.dx, e.clientY - a.top - drag.current.dy));
+  }
+  function onPointerUp(e: React.PointerEvent<HTMLDivElement>) {
+    drag.current = null;
+    boxRef.current?.releasePointerCapture(e.pointerId);
+  }
+
+  return (
+    <div
+      ref={boxRef}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerUp}
+      style={{ aspectRatio: String(ratio), ...(pos ? { left: pos.x, top: pos.y } : {}) }}
+      className={`absolute z-10 cursor-grab touch-none select-none overflow-hidden rounded-2xl bg-slate-800 shadow-2xl ring-2 ring-white/15 active:cursor-grabbing ${
+        pos ? "" : "bottom-3 right-3"
+      } ${portrait ? "w-24 sm:w-36" : "w-32 sm:w-56"}`}
+      title="Drag to move"
+    >
+      {children}
+    </div>
   );
 }
 
@@ -324,6 +396,9 @@ function InCall({ session, call, peerName }: { session: VideoSession; call: Call
   const remoteHasVideo = !!call.remoteStream?.getVideoTracks().length;
   const showRemoteVideo = connected && remoteHasVideo && (call.peerMedia.video || call.peerMedia.screen);
   const myName = session.role === "doctor" ? session.doctor.name : session.patient.name;
+  // Shape of my own camera picture (16:9 on laptops, upright on phones) for the small view.
+  const [selfRatio, setSelfRatio] = useState(16 / 9);
+  const onSelfSize = useCallback((w: number, h: number) => setSelfRatio(w / h), []);
 
   // Text in the middle of the screen when there is no video to show.
   const centreText =
@@ -359,8 +434,14 @@ function InCall({ session, call, peerName }: { session: VideoSession; call: Call
       <main className="relative mx-2 mb-2 flex-1 overflow-hidden rounded-3xl bg-slate-900 ring-1 ring-white/10 sm:mx-4">
         {/* The remote <video> stays mounted so the other person's AUDIO keeps playing even when
             their camera is off (it is just hidden behind the avatar). */}
+        {/* The whole picture is always shown (never cropped), so a phone held upright is not cut
+            off on a wide screen. A soft, blurred copy fills the empty space behind it; it is
+            muted so the sound is not played twice. */}
+        {call.remoteStream && showRemoteVideo && (
+          <StreamVideo stream={call.remoteStream} muted className="pointer-events-none absolute inset-0 scale-110 opacity-40 blur-2xl" />
+        )}
         {call.remoteStream && (
-          <StreamVideo stream={call.remoteStream} contain={call.peerMedia.screen} className={showRemoteVideo ? "" : "invisible"} />
+          <StreamVideo stream={call.remoteStream} contain className={`relative ${showRemoteVideo ? "" : "invisible"}`} />
         )}
 
         {!showRemoteVideo && (
@@ -400,19 +481,19 @@ function InCall({ session, call, peerName }: { session: VideoSession; call: Call
           </div>
         )}
 
-        {/* Self view (picture-in-picture) */}
-        <div className="absolute bottom-3 right-3 aspect-video w-32 overflow-hidden rounded-2xl bg-slate-800 shadow-2xl ring-2 ring-white/15 sm:w-56">
+        {/* Self view (picture-in-picture) - drag it anywhere */}
+        <DraggablePip ratio={call.media.screen ? 16 / 9 : selfRatio}>
           {call.media.screen ? (
             <StreamVideo stream={call.screenStream} muted contain />
           ) : call.media.video && call.localStream?.getVideoTracks().length ? (
-            <StreamVideo stream={call.localStream} muted mirror />
+            <StreamVideo stream={call.localStream} muted mirror onSize={onSelfSize} />
           ) : (
             <div className="grid h-full place-items-center"><Avatar name={myName} size="sm" /></div>
           )}
-          <span className="absolute bottom-1.5 left-2 flex items-center gap-1 text-[11px] font-semibold text-white drop-shadow">
+          <span className="pointer-events-none absolute bottom-1.5 left-2 flex items-center gap-1 text-[11px] font-semibold text-white drop-shadow">
             You {!call.media.audio && <MicOff size={11} className="text-rose-400" />}
           </span>
-        </div>
+        </DraggablePip>
       </main>
 
       {/* Controls */}
