@@ -11,6 +11,15 @@ import dotenv from "dotenv";
 dotenv.config();
 
 /**
+ * Clinic time zone. Appointment dates and slot times ("2026-10-08", "09:30") are clinic-local
+ * times, and the code compares them with the server's local date/time (utils/localTime.ts,
+ * video call window, "time already passed" checks). Hosting platforms such as Render run in UTC,
+ * which would shift every check by 5:30 hours - so the process always uses the clinic's zone.
+ * Override with CLINIC_TIMEZONE if the clinic is elsewhere.
+ */
+process.env.TZ = process.env.CLINIC_TIMEZONE || "Asia/Kolkata";
+
+/**
  * All settings in one typed object. NOTE: in production JWT_SECRET must be set to a long random
  * value - the default is only for development.
  */

@@ -37,14 +37,16 @@ const CLOSE_AFTER_MINUTES = 30;
 
 /**
  * Network helpers for WebRTC. STUN tells a browser its public address (free Google servers).
- * TURN relays the video when a direct connection is blocked (optional, from .env).
+ * TURN relays the video when a direct connection is blocked (optional, from .env). TURN_URL may
+ * list several comma-separated URLs (e.g. UDP, TCP and TLS variants from the TURN provider).
  */
 function iceServers() {
   const servers: { urls: string | string[]; username?: string; credential?: string }[] = [
     { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] },
   ];
-  if (env.TURN_URL) {
-    servers.push({ urls: env.TURN_URL, username: env.TURN_USERNAME, credential: env.TURN_CREDENTIAL });
+  const turnUrls = env.TURN_URL.split(",").map((u) => u.trim()).filter(Boolean);
+  if (turnUrls.length) {
+    servers.push({ urls: turnUrls, username: env.TURN_USERNAME, credential: env.TURN_CREDENTIAL });
   }
   return servers;
 }
