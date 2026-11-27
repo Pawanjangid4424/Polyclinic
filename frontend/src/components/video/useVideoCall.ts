@@ -182,9 +182,9 @@ export function useVideoCall(session: VideoSession | null) {
   }
 
   /**
-   * Video quality: without limits WebRTC starts at a low bitrate and often stays blurry. This
-   * allows up to 2.5 Mbps at 30 fps and, when the network is weak, keeps the picture SHARP (a
-   * doctor needs detail) by lowering the frame rate before the resolution.
+   * Video quality: aims for 720p at 30 fps (up to 2.5 Mbps). When the network is weak (mobile
+   * data), WebRTC adapts by lowering both resolution (towards 360p-480p) and frame rate, so the
+   * call keeps running smoothly instead of freezing.
    */
   async function tuneVideoSender(pc: RTCPeerConnection) {
     const sender = pc.getSenders().find((s) => s.track?.kind === "video");
@@ -194,7 +194,7 @@ export function useVideoCall(session: VideoSession | null) {
       if (!params.encodings || params.encodings.length === 0) params.encodings = [{}];
       params.encodings[0].maxBitrate = 2_500_000;
       params.encodings[0].maxFramerate = 30;
-      params.degradationPreference = "maintain-resolution";
+      params.degradationPreference = "balanced";
       await sender.setParameters(params);
     } catch {
       /* some browsers do not allow every setting - the call still works with defaults */

@@ -407,6 +407,23 @@ function InCall({ session, call, peerName }: { session: VideoSession; call: Call
   const [selfRatio, setSelfRatio] = useState(16 / 9);
   const onSelfSize = useCallback((w: number, h: number) => setSelfRatio(w / h), []);
 
+  // Shape of the other person's video and of the call area. When both are wide (or both are
+  // upright) the video fills the area; when they differ it is shown whole, so no face is cut.
+  const [remoteRatio, setRemoteRatio] = useState(16 / 9);
+  const onRemoteSize = useCallback((w: number, h: number) => setRemoteRatio(w / h), []);
+  const stageRef = useRef<HTMLElement>(null);
+  const [stageRatio, setStageRatio] = useState(16 / 9);
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const measure = () => el.clientHeight && setStageRatio(el.clientWidth / el.clientHeight);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const fillStage = !call.peerMedia.screen && remoteRatio >= 1 === stageRatio >= 1;
+
   // Text in the middle of the screen when there is no video to show.
   const centreText =
     call.status === "waiting"
@@ -438,17 +455,20 @@ function InCall({ session, call, peerName }: { session: VideoSession; call: Call
       </header>
 
       {/* Stage */}
-      <main className="relative mx-2 mb-2 flex-1 overflow-hidden rounded-3xl bg-slate-900 ring-1 ring-white/10 sm:mx-4">
+      <main ref={stageRef} className="relative mx-2 mb-2 flex-1 overflow-hidden rounded-3xl bg-slate-950 ring-1 ring-white/10 sm:mx-4">
         {/* The remote <video> stays mounted so the other person's AUDIO keeps playing even when
             their camera is off (it is just hidden behind the avatar). */}
-        {/* The other person's video fills the whole call area: wide on a desktop, upright on a
-            phone. If the shapes differ (a phone held upright, seen on a desktop), the picture is
-            kept anchored near the top so the face stays visible. A shared screen is never cut. */}
+        {/* Mixed devices are handled without cutting faces:
+            - same shape (laptop-laptop, phone-phone): the video FILLS the call area;
+            - different shape (a phone held upright, seen on a laptop - or the reverse): the WHOLE
+              video is shown, with plain dark space beside it;
+            - a shared screen is always shown whole. */}
         {call.remoteStream && (
           <StreamVideo
             stream={call.remoteStream}
-            contain={call.peerMedia.screen}
-            className={`${call.peerMedia.screen ? "" : "object-[center_25%]"} ${showRemoteVideo ? "" : "invisible"}`}
+            contain={!fillStage}
+            onSize={onRemoteSize}
+            className={showRemoteVideo ? "" : "invisible"}
           />
         )}
 
