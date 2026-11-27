@@ -118,12 +118,11 @@ export function VoiceAssistant() {
       >
         {/* A pulsing red ring while a voice call is running. */}
         {live && <span className="absolute inset-1 animate-ping rounded-full bg-rose-400/40" />}
-        <img
-          src="/images/poly-chatbot-cutout.png"
-          alt=""
-          className="relative block h-full w-full object-contain drop-shadow-[0_6px_8px_rgba(15,23,42,0.18)]"
-          draggable={false}
-        />
+        {/* Solid green circle, so the button is clearly visible even before the picture loads.
+            The picture is a small (8 KB) crop of Poly's face, so it appears almost instantly. */}
+        <span className="relative block h-full w-full overflow-hidden rounded-full bg-brand-600 shadow-lg shadow-brand-600/30 ring-2 ring-white">
+          <img src="/images/poly-launcher.webp" alt="" className="h-full w-full object-cover" draggable={false} />
+        </span>
         <span
           className={`absolute -bottom-0.5 -left-0.5 grid h-6 w-6 place-items-center rounded-full text-white shadow ring-2 ring-white ${
             live ? "bg-rose-500" : "bg-brand-600"
@@ -147,7 +146,7 @@ export function VoiceAssistant() {
           <div className="flex items-center justify-between gap-3 bg-brand-600 px-4 py-3 text-white">
             <div className="flex min-w-0 items-center gap-2.5">
               <span className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-full bg-white">
-                <img src="/images/poly-chatbot-cutout.png" alt="Poly" className="h-full w-full object-contain" />
+                <img src="/images/poly-chatbot-small.webp" alt="Poly" className="h-full w-full object-contain" />
               </span>
               <div className="min-w-0">
                 <p className="text-sm font-bold leading-tight">Poly Voice</p>
@@ -251,7 +250,7 @@ export function VoiceAssistant() {
                 <>
                   {/* Mascot beside the title keeps the intro short enough to fit without scrolling. */}
                   <div className="flex items-center gap-3">
-                    <img src="/images/poly-chatbot-cutout.png" alt="Poly" className="h-14 w-14 shrink-0 object-contain drop-shadow-[0_6px_10px_rgba(5,150,105,0.25)]" />
+                    <img src="/images/poly-chatbot-small.webp" alt="Poly" className="h-14 w-14 shrink-0 object-contain drop-shadow-[0_6px_10px_rgba(5,150,105,0.25)]" />
                     <div className="min-w-0">
                       <h3 className="text-lg font-bold text-slate-900">Talk to Poly</h3>
                       <p className="text-sm leading-5 text-slate-500">Speak in Hindi, English or Hinglish - like calling the clinic.</p>
